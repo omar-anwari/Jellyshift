@@ -12,6 +12,7 @@ playback, on purpose, until Google opens a documented route for video apps on An
 | Is it coming? | "The video category is coming to Android Auto in beta." The page invites developers to nominate themselves as early access partners. | [Video apps](https://developer.android.com/training/cars/parked/video) |
 | Which phones and cars? | Phones with Android 17 or higher and "compatible vehicles", rolling out "later this year" (written 19 May 2026). | [Announcement](https://developer.android.com/blog/posts/whats-new-in-android-for-cars-unifying-platforms-and-unlocking-premium-experiences) |
 | What must sound do? | It must stop when the user starts driving and can't be resumed while driving (DD-2). | [Quality guidelines](https://developer.android.com/docs/quality-guidelines/car-app-quality) |
+| Does it need a media session? | Yes, for video apps: play/pause or stop, plus a title and thumbnail for every item (MC-1). | [Quality guidelines](https://developer.android.com/docs/quality-guidelines/car-app-quality) |
 
 ## Still unknown
 
@@ -26,6 +27,8 @@ Android 17 on the phone doesn't settle any of these.
 
 - `UnsupportedHostAccessMonitor` is the only host in release builds. It always answers "unknown", which blocks playback.
 - The manifest has no `CAR_LAUNCHER` activity and doesn't claim to be a game.
+- `MediaControls` provides the media session. It exists only while a video is open, and its buttons go through
+  `PlaybackCoordinator`, so they can't start video outside Park or bring it back afterwards.
 - The simulated car is in `app/src/debug` and isn't compiled into release builds.
 
 ## Next step

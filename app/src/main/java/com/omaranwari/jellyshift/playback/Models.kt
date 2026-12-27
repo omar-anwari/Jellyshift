@@ -3,6 +3,9 @@ package com.omaranwari.jellyshift.playback
 import com.omaranwari.jellyshift.catalog.MediaItem
 import com.omaranwari.jellyshift.core.AppError
 
+/** How far the back and forward buttons jump, on screen and on the car */
+const val SKIP_MS = 10_000L
+
 /** Sent as the subtitle stream index to turn subtitles off */
 const val SUBTITLE_NONE = -1
 

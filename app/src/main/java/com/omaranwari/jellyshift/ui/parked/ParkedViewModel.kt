@@ -6,6 +6,7 @@ import com.omaranwari.jellyshift.auth.SessionState
 import com.omaranwari.jellyshift.catalog.CatalogRepository
 import com.omaranwari.jellyshift.catalog.HomeContent
 import com.omaranwari.jellyshift.catalog.ItemType
+import com.omaranwari.jellyshift.catalog.LibrarySort
 import com.omaranwari.jellyshift.catalog.MediaItem
 import com.omaranwari.jellyshift.core.asAppError
 import com.omaranwari.jellyshift.core.catching
@@ -26,6 +27,14 @@ sealed interface Screen {
     enum class Tab : Screen { HOME, MOVIES, SHOWS, SEARCH }
     data class Details(val itemId: UUID) : Screen
     data object Player : Screen
+
+    /** Everything in one row of Home */
+    enum class Shelf(val title: String, val landscape: Boolean, val items: (HomeContent) -> List<MediaItem>) : Screen {
+        CONTINUE("Continue Watching", true, HomeContent::continueWatching),
+        NEXT_UP("Next Up", true, HomeContent::nextUp),
+        NEW_MOVIES("New Movies", false, HomeContent::recentMovies),
+        NEW_SHOWS("New Shows", false, HomeContent::recentShows),
+    }
 }
 
 sealed interface Load<out T> {
@@ -35,6 +44,7 @@ sealed interface Load<out T> {
 }
 
 data class LibraryState(
+    val sort: LibrarySort = LibrarySort.TITLE,
     val items: List<MediaItem> = emptyList(),
     val total: Int? = null,
     val loading: Boolean = false,
@@ -48,6 +58,7 @@ data class SearchState(val query: String = "", val results: Load<List<MediaItem>
 data class DetailsState(
     val item: MediaItem,
     val seasons: List<MediaItem> = emptyList(),
+    /** The season in [episodes], for an episode it's the one it belongs to */
     val seasonId: UUID? = null,
     val episodes: Load<List<MediaItem>>? = null,
 )
@@ -127,6 +138,8 @@ class ParkedViewModel(
         }
     }
 
+    fun openShelf(shelf: Screen.Shelf) = _backStack.update { it + shelf }
+
     fun openDetails(item: MediaItem) {
         _backStack.update { it + Screen.Details(item.id) }
         loadDetails(item.id)
@@ -139,7 +152,7 @@ class ParkedViewModel(
         // Exiting playback might've already popped the player
         if (_backStack.value.size == stack.size) _backStack.value = stack.dropLast(1)
         when (val screen = _backStack.value.last()) {
-            Screen.Tab.HOME -> refreshHome()
+            Screen.Tab.HOME, is Screen.Shelf -> refreshHome()
             is Screen.Details -> loadDetails(screen.itemId)
             else -> Unit
         }
@@ -180,17 +193,24 @@ class ParkedViewModel(
         if (_libraries.value[type]?.items.isNullOrEmpty()) loadMore(type, retry = true)
     }
 
+    fun sortLibrary(type: ItemType, sort: LibrarySort) {
+        if (_libraries.value[type]?.sort == sort) return
+        // A page that's still loading for the old order gets ignored since the state isn't the same one anymore
+        _libraries.update { it + (type to LibraryState(sort)) }
+        loadMore(type)
+    }
+
     fun loadMore(type: ItemType, retry: Boolean = false) {
         val current = _libraries.value[type] ?: LibraryState()
         if (current.loading || (!retry && !current.canLoadMore)) return
         val loading = current.copy(loading = true, error = null)
         _libraries.update { it + (type to loading) }
         viewModelScope.launch {
-            val next = catching { catalog.library(type, current.items.size, PAGE_SIZE) }.fold(
+            val next = catching { catalog.library(type, current.sort, current.items.size, PAGE_SIZE) }.fold(
                 onSuccess = { page ->
                     // An empty page means the library got smaller while paging
                     val total = if (page.items.isEmpty()) current.items.size else page.total
-                    LibraryState((current.items + page.items).distinctBy { it.id }, total)
+                    LibraryState(current.sort, (current.items + page.items).distinctBy { it.id }, total)
                 },
                 onFailure = { current.copy(error = it.asAppError.userMessage) },
             )
@@ -224,7 +244,8 @@ class ParkedViewModel(
                 val item = catalog.item(itemId)
                 val seasons = if (item.type == ItemType.SERIES) catalog.seasons(itemId) else emptyList()
                 // Open the season they're watching, so the first one with something left, if not just the first one
-                val season = openSeasons[itemId]?.takeIf { id -> seasons.any { it.id == id } }
+                val season = item.seasonId
+                    ?: openSeasons[itemId]?.takeIf { id -> seasons.any { it.id == id } }
                     ?: (seasons.firstOrNull { !it.played } ?: seasons.firstOrNull())?.id
                 DetailsState(item, seasons, season, shown?.episodes)
             }.fold(
@@ -238,14 +259,16 @@ class ParkedViewModel(
     }
 
     fun selectSeason(seasonId: UUID) {
-        val series = (_details.value as? Load.Ready)?.value ?: return
-        openSeasons[series.item.id] = seasonId
+        val shown = (_details.value as? Load.Ready)?.value ?: return
+        val itemId = shown.item.id
+        val seriesId = if (shown.item.type == ItemType.EPISODE) shown.item.seriesId ?: return else itemId
+        if (seriesId == itemId) openSeasons[itemId] = seasonId
         episodesJob?.cancel()
-        val keep = series.episodes.takeIf { series.seasonId == seasonId && it is Load.Ready }
-        updateDetails(series.item.id) { it.copy(seasonId = seasonId, episodes = keep ?: Load.Loading) }
+        val keep = shown.episodes.takeIf { shown.seasonId == seasonId && it is Load.Ready }
+        updateDetails(itemId) { it.copy(seasonId = seasonId, episodes = keep ?: Load.Loading) }
         episodesJob = viewModelScope.launch {
-            val episodes = catching { catalog.episodes(series.item.id, seasonId) }.toLoad()
-            updateDetails(series.item.id) { it.copy(episodes = episodes) }
+            val episodes = catching { catalog.episodes(seriesId, seasonId) }.toLoad()
+            updateDetails(itemId) { it.copy(episodes = episodes) }
         }
     }
 

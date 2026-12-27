@@ -22,7 +22,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class SignInState(
+    /** What was typed when [server] or [error] came back, they don't count for any other address */
+    val address: String = "",
     val server: ServerInfo? = null,
+    /** True once they moved on from the address to the username and password */
+    val confirmed: Boolean = false,
     val busy: Boolean = false,
     val error: String? = null,
     val quickConnectCode: String? = null,
@@ -53,19 +57,29 @@ class PhoneViewModel(
 
     private var quickConnect: Job? = null
 
-    fun checkServer(address: String) {
+    /** Only looks for the server unless [proceed] is true, then it also goes on to the sign-in form */
+    fun checkServer(address: String, proceed: Boolean) {
+        val state = _signIn.value
+        if (state.busy) return
+        if (proceed && state.server != null && state.address == address) {
+            _signIn.update { it.copy(confirmed = true) }
+            return
+        }
         when (val parsed = ServerUrl.parse(address)) {
-            is ServerUrl.ParseResult.Invalid -> _signIn.value = SignInState(error = parsed.message)
-            is ServerUrl.ParseResult.Valid -> attempt {
-                val server = gateway.probe(parsed.serverUrl)
-                _signIn.update { it.copy(server = server) }
+            is ServerUrl.ParseResult.Invalid -> _signIn.value = SignInState(address, error = parsed.message)
+            is ServerUrl.ParseResult.Valid -> {
+                _signIn.value = SignInState(address)
+                attempt {
+                    val server = gateway.probe(parsed.serverUrl)
+                    _signIn.update { it.copy(server = server, confirmed = proceed) }
+                }
             }
         }
     }
 
     fun changeServer() {
         quickConnect?.cancel()
-        _signIn.value = SignInState()
+        _signIn.update { it.copy(confirmed = false, error = null, quickConnectCode = null) }
     }
 
     /** The password goes straight to the server and isn't kept */

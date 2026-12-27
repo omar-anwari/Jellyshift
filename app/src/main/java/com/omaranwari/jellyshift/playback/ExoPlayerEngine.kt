@@ -28,6 +28,7 @@ import okhttp3.OkHttpClient
 class ExoPlayerEngine(
     context: Context,
     httpClient: OkHttpClient,
+    item: com.omaranwari.jellyshift.catalog.MediaItem,
     private val listener: PlayerEngine.Listener,
 ) : PlayerEngine, Player.Listener {
 
@@ -35,7 +36,11 @@ class ExoPlayerEngine(
         .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(httpClient)))
         .setHandleAudioBecomingNoisy(true)
         .setReleaseTimeoutMs(RELEASE_TIMEOUT_MS)
+        .setSeekBackIncrementMs(SKIP_MS)
+        .setSeekForwardIncrementMs(SKIP_MS)
         .build()
+
+    val controls = MediaControls(context, player, item, httpClient, listener)
 
     // Handle focus here and not in ExoPlayer, it would resume by itself after an interruption
     private val audioManager = context.getSystemService(AudioManager::class.java)
@@ -114,6 +119,7 @@ class ExoPlayerEngine(
         player.volume = 0f
         player.playWhenReady = false
         player.stop()
+        controls.release()
         player.release()
         audioManager.abandonAudioFocusRequest(focusRequest)
     }

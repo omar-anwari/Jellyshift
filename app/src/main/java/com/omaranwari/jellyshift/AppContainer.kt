@@ -83,7 +83,7 @@ class AppContainer(private val context: Context) {
     val playback: PlaybackCoordinator = PlaybackCoordinator(
         host = hostAccess,
         gateway = JellyfinPlaybackGateway(clients, sessions, { settings.settings.first() }, { decoders }),
-        engineFactory = { listener -> ExoPlayerEngine(context, mediaClient, listener) },
+        engineFactory = { item, listener -> ExoPlayerEngine(context, mediaClient, item, listener) },
         checkpoints = checkpoints,
         checkpointKey = { itemId -> sessions.currentSession?.let { CheckpointKey(it.serverId, it.userId, itemId) } },
         bitrateCap = {

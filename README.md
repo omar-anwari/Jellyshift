@@ -26,6 +26,9 @@ Start-Process E:\Android\Sdk\emulator\emulator.exe "-avd jellyshift"
 .\gradlew.bat installDebug                                # install on the connected phone or emulator
 ```
 
+GitHub runs the build, local tests and lint on every push (`.github/workflows/build.yml`). It only compiles the
+on-device tests, so run those here.
+
 The debug APK is at `app\build\outputs\apk\debug\app-debug.apk`.
 
 ## Use
@@ -41,6 +44,9 @@ The debug APK is at `app\build\outputs\apk\debug\app-debug.apk`.
 and the video surface exists. Losing any of these releases the player before the call returns; saving and reporting the
 position come after. Only pressing Play starts it again.
 
+Play, pause and seek buttons on the car, headphones or a watch go through the same checks, and only work while a video is
+open.
+
 | Package | Purpose |
 | --- | --- |
 | `auth` | Sign-in, encrypted session, authorization for media requests |
@@ -48,6 +54,17 @@ position come after. Only pressing Play starts it again.
 | `playback` | Coordinator, ExoPlayer, stream negotiation, progress reports, local checkpoints |
 | `host` | What the car permits. The simulated car is in `src/debug` |
 | `ui` | `parked` for the car display, `phone` for setup |
+
+## Look
+
+The app follows the pictures in `design/_reference`, and the icon comes from `design/Jellyshift-Mark.svg`. Text on the
+car screen is smaller than the 24sp Google suggests for its top quality tier. All sizes are in `ui/theme/Theme.kt`.
+
+- Font: [DM Sans](https://github.com/googlefonts/dm-fonts) (SIL Open Font License)
+- Icons: [Lucide](https://lucide.dev) (ISC License)
+- Photo: Nadezhda Moryak on [Pexels](https://www.pexels.com/photo/8676964/), with the number plate blurred
+
+The font and icon licenses ship with the app, in `app/src/main/assets/licenses`.
 
 ## Manual checks on your phone and car
 
@@ -57,9 +74,11 @@ Do these with the car stationary.
 2. In the preview, resume something you started in another Jellyfin app. It should start at the same place.
 3. Try an anime episode: change audio, then subtitles. ASS subtitles lose their styling unless you turn on
    **Keep full anime subtitle styling** on the phone.
-4. Set quality to 3 Mbps and check that the Jellyfin dashboard shows a transcode. Press **Driving**. Picture and sound
+4. Set quality to 4 Mbps and check that the Jellyfin dashboard shows a transcode. Press **Driving**. Picture and sound
    should stop at once, and the dashboard entry should disappear.
 5. Check the new position in another Jellyfin app.
 6. Lock the phone or switch apps while playing. Playback should stop and stay stopped when you return.
-7. In the car: Jellyshift should **not** appear in Android Auto's launcher. That's correct until Google opens video.
+7. With Bluetooth headphones, pause and resume using their buttons. Press **Driving**, then play on the headphones.
+   Nothing should start, even after you press **Parked** again.
+8. In the car: Jellyshift should **not** appear in Android Auto's launcher. That's correct until Google opens video.
    Note the Android Auto version (phone settings) and head unit software version for the early access form.

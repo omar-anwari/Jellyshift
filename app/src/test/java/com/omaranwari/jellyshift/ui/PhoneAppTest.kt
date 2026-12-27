@@ -1,0 +1,104 @@
+package com.omaranwari.jellyshift.ui
+
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.text.TextLayoutResult
+import com.omaranwari.jellyshift.ui.phone.PhoneApp
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36], application = android.app.Application::class, qualifiers = "w411dp-h891dp")
+class PhoneAppTest {
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val gateway = FakeAuthGateway()
+    private fun openCredentials(show: (@Composable () -> Unit) -> Unit = compose::setContent) {
+        val viewModel = signInViewModel(gateway, folder.root)
+        show { PhoneApp(viewModel) }
+        compose.onNodeWithText("Connect to Jellyfin").performClick()
+        compose.onNodeWithTag("server").performTextInput("https://media.example.com")
+        compose.onNodeWithText("Continue to sign in").performClick()
+        compose.onNodeWithTag("username").performTextInput("tester")
+        compose.onNodeWithTag("password").performTextInput(PASSWORD)
+    }
+
+    @Test
+    fun `the password is hidden, sent once and cleared`() {
+        openCredentials()
+        assertEquals("\u2022".repeat(PASSWORD.length), shownPassword())
+        compose.onNodeWithTag("password").performImeAction()
+        compose.runOnIdle { assertEquals(listOf("tester" to PASSWORD), gateway.attempts) }
+        compose.onNodeWithText("Sign in").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals("the field was emptied", "tester" to "", gateway.attempts.last()) }
+        compose.onNodeWithTag("username").assertTextContains("tester")
+    }
+
+    @Test
+    fun `the password isn't saved when Android recreates the screen`() {
+        val restoration = StateRestorationTester(compose)
+        openCredentials(restoration::setContent)
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithTag("username").assertTextContains("tester")
+        assertEquals("", shownPassword())
+    }
+
+    @Test
+    fun `the password shows on purpose and hides again after signing in`() {
+        openCredentials()
+        compose.onNodeWithContentDescription("Show password").performClick()
+        assertEquals(PASSWORD, shownPassword())
+        compose.onNodeWithTag("password").performImeAction()
+        compose.onNodeWithTag("password").performTextInput("again")
+        assertEquals("\u2022".repeat(5), shownPassword())
+    }
+
+    @Test
+    fun `a test only counts for the address that was tested`() {
+        val viewModel = signInViewModel(gateway, folder.root)
+        compose.setContent { PhoneApp(viewModel) }
+        compose.onNodeWithText("Connect to Jellyfin").performClick()
+        compose.onNodeWithTag("server").performTextInput("https://media.example.com")
+        compose.onNodeWithText("Test connection").performScrollTo().performClick()
+        compose.onNodeWithText("Server reachable").assertExists()
+        compose.onNodeWithTag("server").performTextReplacement("https://other.example.com")
+        compose.onNodeWithText("Server reachable").assertDoesNotExist()
+        compose.onNodeWithTag("server").performTextReplacement("http://media.example.com")
+        compose.onNodeWithText("Continue to sign in").performScrollTo().performClick()
+        compose.onNodeWithText("Jellyshift needs a secure address that starts with https://.").assertExists()
+        compose.onNodeWithTag("username").assertDoesNotExist()
+    }
+
+    /** What's drawn in the field, so dots and not the real text */
+    private fun shownPassword(): String {
+        val layouts = mutableListOf<TextLayoutResult>()
+        val field = compose.onNodeWithTag("password").fetchSemanticsNode()
+        compose.runOnIdle { field.config[SemanticsActions.GetTextLayoutResult].action!!(layouts) }
+        return layouts.single().layoutInput.text.text
+    }
+
+    private companion object {
+        const val PASSWORD = "correct-horse"
+    }
+}

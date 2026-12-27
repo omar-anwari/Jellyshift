@@ -1,10 +1,17 @@
 package com.omaranwari.jellyshift
 
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.media.AudioManager
+import android.media.MediaMetadata
+import android.media.session.MediaController
+import android.media.session.PlaybackState
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.C
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -45,6 +52,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.ByteArrayOutputStream
 import java.security.GeneralSecurityException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -70,9 +78,13 @@ class OnDeviceTest {
     @Before
     fun setUp() {
         val file = InstrumentationRegistry.getInstrumentation().context.assets.open("two-audio-tracks.mkv").use { it.readBytes() }
+        val picture = ByteArrayOutputStream().also {
+            createBitmap(32, 18).apply { eraseColor(Color.RED) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
         server.useHttps(HandshakeCertificates.Builder().heldCertificate(certificate).build().sslSocketFactory())
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (request.url.encodedPath == "/art.png") return MockResponse.Builder().body(Buffer().write(picture)).build()
                 gate.await(20, TimeUnit.SECONDS)
                 val start = request.headers["Range"]?.removePrefix("bytes=")?.substringBefore('-')?.toInt() ?: 0
                 return MockResponse.Builder().code(if (start > 0) 206 else 200)
@@ -98,7 +110,7 @@ class OnDeviceTest {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         compose.runOnUiThread {
             playback = PlaybackCoordinator(
-                host, gateway, { ExoPlayerEngine(context, client, it).also(players::add) }, FakeCheckpoints(),
+                host, gateway, { item, listener -> ExoPlayerEngine(context, client, item, listener).also(players::add) }, FakeCheckpoints(),
                 { null }, { null }, {}, scope, scope,
             )
             compose.activity.lifecycle.addObserver(ParkedLifecycle(playback))
@@ -121,8 +133,12 @@ class OnDeviceTest {
         }
     }
 
+    private val video by lazy {
+        episode(runtimeMs = 30_000).copy(landscapeUrl = "https://localhost:${server.port}/art.png")
+    }
+
     private fun play(startMs: Long, audioIndex: Int = 1, subtitleIndex: Int = SUBTITLE_NONE) {
-        compose.runOnUiThread { playback.play(episode(runtimeMs = 30_000), startMs, audioIndex, subtitleIndex) }
+        compose.runOnUiThread { playback.play(video, startMs, audioIndex, subtitleIndex) }
     }
 
     private fun waitUntilPlaying() = waitFor("playback") { playback.state.value.phase == PlaybackPhase.PLAYING }
@@ -191,6 +207,52 @@ class OnDeviceTest {
             assertReleased()
             assertEquals(20_000, playback.state.value.positionMs)
         }
+        assertStaysStopped(requests = 1)
+    }
+
+    /** Goes through Android like a button on headphones or a steering wheel */
+    private fun press(keyCode: Int) {
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+        audio.dispatchMediaKeyEvent(KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    }
+
+    @Test
+    fun mediaButtonsWorkButNeverStartVideoAfterLeavingPark() {
+        play(0)
+        waitUntilPlaying()
+        press(KeyEvent.KEYCODE_MEDIA_PAUSE)
+        waitFor("the pause button") { playback.state.value.phase == PlaybackPhase.PAUSED }
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        waitUntilPlaying()
+        compose.runOnUiThread { host.set(HostAccess.Restricted) }
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertStaysStopped(requests = 1)
+        compose.runOnUiThread { host.set(HostAccess.Parked) }
+        press(KeyEvent.KEYCODE_MEDIA_PLAY)
+        assertStaysStopped(requests = 1)
+    }
+
+    @Test
+    fun otherAppsSeeTheTitleAndPictureButNotTheServer() {
+        play(0)
+        waitUntilPlaying()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val controller = compose.runOnUiThread<MediaController> {
+            MediaController(context, players.single().controls.session.platformToken)
+        }
+        waitFor("the picture") { controller.metadata?.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART) != null }
+        val metadata = controller.metadata!!
+        assertEquals("Test Show", metadata.getString(MediaMetadata.METADATA_KEY_TITLE))
+        assertEquals("S1 E1 · Pilot", metadata.getString(MediaMetadata.METADATA_KEY_ARTIST))
+        assertEquals(PlaybackState.STATE_PLAYING, controller.playbackState?.state)
+        val text = metadata.keySet().map { runCatching { metadata.getString(it) }.getOrNull().orEmpty() }
+        assertFalse("no server address in $text", text.any { "localhost" in it })
+        controller.transportControls.seekTo(20_000)
+        waitFor("the seek") { playback.state.value.positionMs >= 20_000 }
+        val actions = controller.playbackState!!.actions
+        assertEquals("no stop or skip", 0L, actions and (PlaybackState.ACTION_STOP or PlaybackState.ACTION_SKIP_TO_NEXT))
+        compose.runOnUiThread { host.set(HostAccess.Disconnected) }
+        controller.transportControls.play()
         assertStaysStopped(requests = 1)
     }
 

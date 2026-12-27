@@ -6,42 +6,82 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.omaranwari.jellyshift.R
 
 private val Colors = darkColorScheme(
-    primary = Color(0xFF63D2E6),
-    onPrimary = Color(0xFF07242A),
-    primaryContainer = Color(0xFF1C3D45),
-    onPrimaryContainer = Color(0xFFD5F5FB),
-    secondaryContainer = Color(0xFF2B3136),
+    primary = Color(0xFF60EDFA),
+    onPrimary = Color(0xFF0B1A20),
+    primaryContainer = Color(0xFF123A42),
+    onPrimaryContainer = Color(0xFFD5F9FD),
+    secondaryContainer = Color(0xFF24272B),
     onSecondaryContainer = Color.White,
-    background = Color(0xFF15181B),
+    tertiary = Color(0xFF7FF0C0),
+    onTertiary = Color(0xFF06261A),
+    background = Color(0xFF0B0E13),
     onBackground = Color.White,
-    surface = Color(0xFF15181B),
+    surface = Color(0xFF0B0E13),
     onSurface = Color.White,
-    surfaceVariant = Color(0xFF23282C),
-    onSurfaceVariant = Color(0xFFC3CACF),
-    surfaceContainer = Color(0xFF1E2226),
-    surfaceContainerHigh = Color(0xFF23282C),
-    surfaceContainerHighest = Color(0xFF2B3136),
-    outline = Color(0xFF6E787F),
+    surfaceVariant = Color(0xFF181E26),
+    onSurfaceVariant = Color(0xFFA9B4C2),
+    surfaceContainerLowest = Color(0xFF131820),
+    surfaceContainerLow = Color(0xFF0F141A),
+    surfaceContainer = Color(0xFF181E26),
+    surfaceContainerHigh = Color(0xFF1E252E),
+    surfaceContainerHighest = Color(0xFF24272B),
+    outline = Color(0xFF3E4A59),
+    outlineVariant = Color(0xFF292E36),
     error = Color(0xFFFFB4A9),
     onError = Color(0xFF680003),
 )
 
-/** Google's car quality guidelines want text to be at least 24sp on the car display */
+/** One file with every weight in it */
+private val DmSans = FontFamily(
+    listOf(FontWeight.Normal, FontWeight.Medium, FontWeight.SemiBold, FontWeight.Bold).map {
+        Font(R.font.dm_sans, it, variationSettings = FontVariation.Settings(FontVariation.weight(it.weight)))
+    },
+)
+
+private fun style(size: Double, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) =
+    TextStyle(fontFamily = DmSans, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
+
+/**
+ * Sizes from the design. Google suggests 24sp and up for its top car quality tier, this is smaller than that,
+ * so this is the one place to raise it
+ */
 private val ParkedTypography = Typography(
-    headlineMedium = TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold),
-    titleLarge = TextStyle(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.SemiBold),
-    titleMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium),
-    bodyLarge = TextStyle(fontSize = 24.sp, lineHeight = 32.sp),
-    bodyMedium = TextStyle(fontSize = 24.sp, lineHeight = 30.sp),
-    labelLarge = TextStyle(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Medium),
+    displaySmall = style(46.0, 50, FontWeight.Bold, -1.2),
+    headlineMedium = style(28.0, 34, FontWeight.SemiBold, -0.4),
+    titleLarge = style(24.0, 30, FontWeight.SemiBold, -0.3),
+    titleMedium = style(19.5, 25, FontWeight.SemiBold),
+    titleSmall = style(16.0, 20, FontWeight.SemiBold),
+    bodyLarge = style(18.0, 25),
+    bodyMedium = style(16.5, 22),
+    bodySmall = style(16.0, 21),
+    labelLarge = style(18.0, 24, FontWeight.SemiBold),
+    labelMedium = style(15.0, 18, FontWeight.SemiBold),
+)
+
+private val PhoneTypography = Typography(
+    displaySmall = style(44.0, 52, FontWeight.Bold, 4.0),
+    headlineLarge = style(33.0, 38, FontWeight.Bold, -0.8),
+    headlineMedium = style(24.0, 30, FontWeight.SemiBold, -0.3),
+    titleLarge = style(21.0, 27, FontWeight.SemiBold, -0.2),
+    titleMedium = style(16.5, 22, FontWeight.SemiBold),
+    titleSmall = style(15.5, 20, FontWeight.SemiBold),
+    bodyLarge = style(17.0, 25),
+    bodyMedium = style(16.0, 23),
+    bodySmall = style(14.5, 20),
+    labelLarge = style(17.0, 22, FontWeight.SemiBold),
 )
 
 @Composable
-fun PhoneTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = Colors, content = content)
+fun PhoneTheme(content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = Colors, typography = PhoneTypography, content = content)
 
 @Composable
 fun ParkedTheme(content: @Composable () -> Unit) =

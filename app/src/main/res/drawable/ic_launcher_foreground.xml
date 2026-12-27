@@ -1,13 +1,41 @@
 <?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <path
-        android:fillColor="@color/cyan"
-        android:pathData="M46,38 L70,54 L46,70 Z" />
-    <path
-        android:fillColor="@color/cyan"
-        android:pathData="M34,38 h6 v32 h-6 z" />
+    <group
+        android:scaleX="0.56"
+        android:scaleY="0.56"
+        android:translateX="27.96"
+        android:translateY="26">
+        <path android:pathData="M19 18Q19 2 34 9L86 39Q100 48 86 60L34 91Q19 99 19 82V71L61 49.5 19 27Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="19"
+                    android:startY="95"
+                    android:endX="94"
+                    android:endY="6"
+                    android:startColor="#FF5476FF"
+                    android:endColor="#FF10DAFF" />
+            </aapt:attr>
+        </path>
+        <path android:pathData="M19 31V18Q19 2 34 9L86 39Q100 48 86 60L68 71Q80 60 64 51Z">
+            <aapt:attr name="android:fillColor">
+                <gradient
+                    android:type="linear"
+                    android:startX="30.2"
+                    android:startY="19.1"
+                    android:endX="90"
+                    android:endY="45"
+                    android:startColor="#FF82FCFF"
+                    android:endColor="#FF1AD6FA" />
+            </aapt:attr>
+        </path>
+        <path
+            android:fillColor="#FF82FBFF"
+            android:pathData="M7 41Q7 37 12 39L33 48Q37 50 33 52L12 62Q7 64 7 59Z" />
+    </group>
 </vector>

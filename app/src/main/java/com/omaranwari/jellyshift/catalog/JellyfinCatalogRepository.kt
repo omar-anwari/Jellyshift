@@ -63,21 +63,28 @@ class JellyfinCatalogRepository(
             userId = session.userId,
             includeItemTypes = listOf(kind),
             recursive = true,
-            sortBy = listOf(if (kind == BaseItemKind.SERIES) ItemSortBy.DATE_LAST_CONTENT_ADDED else ItemSortBy.DATE_CREATED),
+            sortBy = listOf(added(kind == BaseItemKind.SERIES)),
             sortOrder = listOf(SortOrder.DESCENDING),
             limit = ROW_LIMIT,
             fields = FIELDS,
             enableUserData = true,
         ).content.items
 
-    override suspend fun library(type: ItemType, startIndex: Int, limit: Int): CatalogPage =
+    /** A show counts as new when it gets a new episode */
+    private fun added(series: Boolean) = if (series) ItemSortBy.DATE_LAST_CONTENT_ADDED else ItemSortBy.DATE_CREATED
+
+    override suspend fun library(type: ItemType, sort: LibrarySort, startIndex: Int, limit: Int): CatalogPage =
         request { api, session ->
             val result = api.libraryApi.getItems(
                 userId = session.userId,
                 includeItemTypes = listOf(if (type == ItemType.SERIES) BaseItemKind.SERIES else BaseItemKind.MOVIE),
                 recursive = true,
-                sortBy = listOf(ItemSortBy.SORT_NAME),
-                sortOrder = listOf(SortOrder.ASCENDING),
+                sortBy = when (sort) {
+                    LibrarySort.TITLE -> listOf(ItemSortBy.SORT_NAME)
+                    LibrarySort.ADDED -> listOf(added(type == ItemType.SERIES), ItemSortBy.SORT_NAME)
+                    LibrarySort.RELEASED -> listOf(ItemSortBy.PREMIERE_DATE, ItemSortBy.SORT_NAME)
+                },
+                sortOrder = listOf(if (sort == LibrarySort.TITLE) SortOrder.ASCENDING else SortOrder.DESCENDING),
                 startIndex = startIndex,
                 limit = limit,
                 fields = FIELDS,
@@ -128,7 +135,8 @@ class JellyfinCatalogRepository(
                 startItemId = episode.id,
                 isMissing = false,
                 limit = 2,
-                fields = FIELDS,
+                // This one gets played right away, and the language settings can't pick a track without these
+                fields = FIELDS + ItemFields.MEDIA_STREAMS,
                 enableUserData = true,
             ).content.items.toModels(session).firstOrNull { it.id != episode.id }
         }
@@ -142,7 +150,7 @@ class JellyfinCatalogRepository(
     private companion object {
         const val ROW_LIMIT = 20
         const val SEARCH_LIMIT = 40
-        val FIELDS = listOf(ItemFields.OVERVIEW)
+        val FIELDS = listOf(ItemFields.OVERVIEW, ItemFields.GENRES, ItemFields.CHILD_COUNT)
     }
 }
 
@@ -166,13 +174,17 @@ internal fun BaseItemDto.toModel(session: Session): MediaItem? {
     val primary = imageTags?.get(ImageType.PRIMARY)
     val seriesPoster = image(seriesId, "Primary", seriesPrimaryImageTag, POSTER_WIDTH)
     val ownPrimary = image(id, "Primary", primary, if (itemType == ItemType.EPISODE) LANDSCAPE_WIDTH else POSTER_WIDTH)
+    val ownBackdrop = backdropImageTags?.firstOrNull()
+    val parentBackdrop = parentBackdropImageTags?.firstOrNull()
     val streams = mediaStreams ?: mediaSources?.firstOrNull()?.mediaStreams.orEmpty()
+    val video = streams.firstOrNull { it.type == MediaStreamType.VIDEO }
     return MediaItem(
         id = id,
         type = itemType,
         title = name.orEmpty(),
         seriesTitle = seriesName,
         seriesId = seriesId,
+        seasonId = seasonId.takeIf { itemType == ItemType.EPISODE },
         seasonNumber = parentIndexNumber ?: indexNumber.takeIf { itemType == ItemType.SEASON },
         episodeNumber = indexNumber.takeIf { itemType == ItemType.EPISODE },
         year = productionYear,
@@ -181,14 +193,21 @@ internal fun BaseItemDto.toModel(session: Session): MediaItem? {
         positionTicks = userData?.playbackPositionTicks ?: 0,
         played = userData?.played ?: false,
         unplayedCount = userData?.unplayedItemCount,
+        seasonCount = childCount.takeIf { itemType == ItemType.SERIES },
+        genre = genres?.firstOrNull(),
+        videoHeight = video?.height,
+        videoWidth = video?.width,
         posterUrl = if (itemType == ItemType.EPISODE) seriesPoster else ownPrimary ?: seriesPoster,
         landscapeUrl = if (itemType == ItemType.EPISODE && ownPrimary != null) {
             ownPrimary
         } else {
-            image(id, "Backdrop", backdropImageTags?.firstOrNull(), LANDSCAPE_WIDTH)
+            image(id, "Backdrop", ownBackdrop, LANDSCAPE_WIDTH)
                 ?: image(id, "Thumb", imageTags?.get(ImageType.THUMB), LANDSCAPE_WIDTH)
-                ?: image(parentBackdropItemId, "Backdrop", parentBackdropImageTags?.firstOrNull(), LANDSCAPE_WIDTH)
+                ?: image(parentBackdropItemId, "Backdrop", parentBackdrop, LANDSCAPE_WIDTH)
         },
+        backdropUrl = image(id, "Backdrop", ownBackdrop, BACKDROP_WIDTH)
+            ?: image(parentBackdropItemId, "Backdrop", parentBackdrop, BACKDROP_WIDTH)
+            ?: image(id, "Primary", primary, BACKDROP_WIDTH).takeIf { itemType == ItemType.EPISODE },
         audioStreams = streams.filter { it.type == MediaStreamType.AUDIO }.map { it.toSummary() },
         subtitleStreams = streams.filter { it.type == MediaStreamType.SUBTITLE }.map { it.toSummary() },
     )
@@ -198,3 +217,4 @@ private fun MediaStream.toSummary() = StreamSummary(index, language, isDefault, 
 
 private const val POSTER_WIDTH = 360
 private const val LANDSCAPE_WIDTH = 640
+private const val BACKDROP_WIDTH = 1280

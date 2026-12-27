@@ -2,6 +2,7 @@ package com.omaranwari.jellyshift.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertHasClickAction
@@ -10,12 +11,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.activity.ComponentActivity
@@ -26,6 +31,7 @@ import com.omaranwari.jellyshift.catalog.CatalogPage
 import com.omaranwari.jellyshift.catalog.CatalogRepository
 import com.omaranwari.jellyshift.catalog.HomeContent
 import com.omaranwari.jellyshift.catalog.ItemType
+import com.omaranwari.jellyshift.catalog.LibrarySort
 import com.omaranwari.jellyshift.catalog.MediaItem
 import com.omaranwari.jellyshift.core.AppError
 import com.omaranwari.jellyshift.core.msToTicks
@@ -70,19 +76,22 @@ class ParkedAppTest {
             Session(ServerUrl.parseOrNull("https://host")!!, "server", "Test server", UUID(0, 1), "tester", "token"),
         ),
     )
-    private val watching = episode(positionTicks = 600_000L.msToTicks())
+    private var watching = episode(positionTicks = 600_000L.msToTicks())
     private val following = episode().copy(title = "Second", episodeNumber = 2)
     private val series = MediaItem(UUID(2, 0), ItemType.SERIES, "Long Show")
     private val seasons = (1..2).map { MediaItem(UUID(2, it.toLong()), ItemType.SEASON, "Season $it") }
     private val catalog = object : CatalogRepository {
         var offline = false
+        val sorts = mutableListOf<LibrarySort>()
         override suspend fun home(): HomeContent {
             if (offline) throw AppError.Unreachable()
             return HomeContent(listOf(watching), emptyList(), emptyList(), emptyList())
         }
 
-        override suspend fun library(type: ItemType, startIndex: Int, limit: Int) =
-            if (type == ItemType.SERIES) CatalogPage(listOf(series), 1) else CatalogPage(emptyList(), 0)
+        override suspend fun library(type: ItemType, sort: LibrarySort, startIndex: Int, limit: Int): CatalogPage {
+            sorts += sort
+            return if (type == ItemType.SERIES) CatalogPage(listOf(series), 1) else CatalogPage(emptyList(), 0)
+        }
 
         override suspend fun search(query: String) = emptyList<MediaItem>()
         override suspend fun item(id: UUID) = listOf(following, series).firstOrNull { it.id == id } ?: watching
@@ -96,7 +105,7 @@ class ParkedAppTest {
     private fun show() {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         playback = PlaybackCoordinator(
-            host, gateway, { FakeEngine(it).also(engines::add) }, FakeCheckpoints(), { null }, { null }, {}, scope, scope,
+            host, gateway, { _, listener -> FakeEngine(listener).also(engines::add) }, FakeCheckpoints(), { null }, { null }, {}, scope, scope,
         )
         val viewModel = ParkedViewModel(catalog, playback, session)
         compose.runOnUiThread { playback.onActivityActiveChanged(true) }
@@ -114,10 +123,13 @@ class ParkedAppTest {
         }
     }
 
+    /** The page under a tab has the same title as the tab */
+    private fun tab(name: String) = compose.onNode(hasText(name) and hasClickAction())
+
     private fun startWatching() {
-        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
         compose.onNodeWithText("Test Show").performClick()
-        compose.onNodeWithText("Resume at 10:00").assertIsDisplayed().performClick()
+        compose.onNodeWithText("Resume").assertIsDisplayed().performClick()
         compose.runOnIdle { engines.last().startPlaying() }
         compose.onNodeWithContentDescription("Pause").assertIsDisplayed()
     }
@@ -150,10 +162,10 @@ class ParkedAppTest {
         compose.runOnIdle { host.set(HostAccess.Restricted) }
         compose.onNodeWithText("Jellyshift is only available while you're parked.").assertIsDisplayed()
         compose.onNodeWithTag("picture").assertDoesNotExist()
-        compose.onNodeWithText("Continue watching").assertDoesNotExist()
+        compose.onNodeWithText("Continue Watching").assertDoesNotExist()
         assertEquals(1, engines.single().shutDowns)
         compose.runOnIdle { host.set(HostAccess.Parked) }
-        compose.onNodeWithText("Resume at 10:00").assertIsDisplayed()
+        compose.onNodeWithText("Resume").assertIsDisplayed()
         compose.onNodeWithTag("picture").assertDoesNotExist()
         assertEquals(1, engines.size)
         assertFalse(engines.single().playing)
@@ -179,8 +191,8 @@ class ParkedAppTest {
         compose.runOnIdle { assertEquals(2, gateway.requests.last().audioIndex) }
         compose.runOnIdle { engines.last().startPlaying() }
         compose.onNodeWithContentDescription("Quality").performClick()
-        compose.onNodeWithText("3 Mbps").performClick()
-        compose.runOnIdle { assertEquals(3_000_000, gateway.requests.last().maxBitrate) }
+        compose.onNodeWithText("4 Mbps").performClick()
+        compose.runOnIdle { assertEquals(4_000_000, gateway.requests.last().maxBitrate) }
     }
 
     @Test
@@ -188,7 +200,7 @@ class ParkedAppTest {
         gateway.offline = true
         show()
         compose.onNodeWithText("Test Show").performClick()
-        compose.onNodeWithText("Resume at 10:00").performClick()
+        compose.onNodeWithText("Resume").performClick()
         compose.onNodeWithText("Can't reach the server. Check the address and your connection.").assertIsDisplayed()
         compose.runOnIdle { gateway.offline = false }
         compose.onNodeWithText("Retry").performClick()
@@ -202,7 +214,7 @@ class ParkedAppTest {
         compose.onNodeWithText("Can't reach the server. Check the address and your connection.").assertIsDisplayed()
         catalog.offline = false
         compose.onNodeWithText("Try again").performClick()
-        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
     }
 
     @Test
@@ -210,10 +222,10 @@ class ParkedAppTest {
         show()
         startWatching()
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Resume at 10:00").assertIsDisplayed()
+        compose.onNodeWithText("Resume").assertIsDisplayed()
         assertEquals(1, engines.single().shutDowns)
         compose.runOnUiThread { compose.activity.onBackPressedDispatcher.onBackPressed() }
-        compose.onNodeWithText("Continue watching").assertIsDisplayed()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
     }
 
     @Test
@@ -224,16 +236,34 @@ class ParkedAppTest {
     }
 
     @Test
+    fun `dragging the position seeks once when it's let go`() {
+        show()
+        startWatching()
+        compose.onNodeWithContentDescription("Position").performTouchInput {
+            down(center)
+            moveTo(center + Offset(width / 8f, 0f))
+            moveTo(center + Offset(width / 4f, 0f))
+        }
+        assertEquals("nothing moves while dragging", 600_000, engines.single().positionMs)
+        compose.onNodeWithContentDescription("Position").performTouchInput { up() }
+        compose.runOnIdle {
+            val target = engines.single().positionMs
+            assertTrue("moved to $target", target in 1_000_000L..1_160_000L)
+            assertEquals(target, playback.state.value.positionMs)
+        }
+    }
+
+    @Test
     fun `everything needed to resume can be reached without touch`() {
         show()
         useKeys()
-        compose.onNodeWithContentDescription("Home").requestFocus()
-        press(Key.DirectionRight)
+        tab("Home").requestFocus()
+        press(Key.DirectionDown)
+        compose.onNodeWithText("Continue Watching").assertIsFocused()
+        press(Key.DirectionDown)
         compose.onNodeWithText("Test Show").assertIsFocused()
         press(Key.DirectionCenter)
-        compose.onNodeWithContentDescription("Home").requestFocus()
-        press(Key.DirectionRight)
-        compose.onNodeWithText("Resume at 10:00").assertIsFocused()
+        compose.onNodeWithText("Resume").assertIsFocused()
         press(Key.DirectionCenter)
         compose.runOnIdle { engines.single().startPlaying() }
         compose.onNodeWithContentDescription("Pause").assertIsFocused()
@@ -266,7 +296,7 @@ class ParkedAppTest {
     @Test
     fun `Back from an episode returns to the season it was in`() {
         show()
-        compose.onNodeWithContentDescription("Shows").performClick()
+        tab("Shows").performClick()
         compose.onNodeWithText("Long Show").performClick()
         compose.onNodeWithText("Season 2").performClick()
         compose.onNodeWithText("1. In season 2").performClick()
@@ -275,9 +305,50 @@ class ParkedAppTest {
     }
 
     @Test
+    fun `sorts a library again from the start`() {
+        show()
+        tab("Shows").performClick()
+        compose.onNodeWithText("Title A–Z").performClick()
+        compose.onNodeWithText("Recently added").performClick()
+        compose.onNodeWithText("Long Show").assertIsDisplayed()
+        compose.runOnIdle { assertEquals(listOf(LibrarySort.TITLE, LibrarySort.ADDED), catalog.sorts) }
+    }
+
+    @Test
+    fun `a row on Home opens as its own page`() {
+        show()
+        compose.onNodeWithText("Continue Watching").performClick()
+        compose.onNodeWithContentDescription("Back").assertIsDisplayed()
+        compose.onNodeWithText("Test Show").performClick()
+        compose.onNodeWithText("Resume").assertIsDisplayed()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Back").performClick()
+        compose.onNodeWithContentDescription("Back").assertDoesNotExist()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
+    }
+
+    @Test
+    fun `an episode can show the rest of its season`() {
+        watching = watching.copy(seriesId = series.id, seasonId = seasons[0].id)
+        show()
+        compose.onNodeWithText("Test Show").performClick()
+        compose.onNodeWithText("1. In season 1").assertDoesNotExist()
+        compose.onNodeWithText("1 episode", substring = true).performScrollTo().performClick()
+        compose.onNodeWithText("1. In season 1").assertIsDisplayed()
+    }
+
+    @Test
+    fun `only says Parked while the car does`() {
+        show()
+        compose.onNodeWithText("Parked").assertIsDisplayed()
+        compose.runOnIdle { host.set(HostAccess.Restricted) }
+        compose.onNodeWithText("Parked").assertDoesNotExist()
+    }
+
+    @Test
     fun `rounds durations to the nearest minute`() {
         assertEquals("6 min", formatMinutes(360_023))
         assertEquals("1 min", formatMinutes(5_000))
-        assertEquals("2 h 0 min", formatMinutes(7_199_000))
+        assertEquals("2h 0m", formatMinutes(7_199_000))
     }
 }

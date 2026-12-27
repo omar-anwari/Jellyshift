@@ -30,7 +30,7 @@ class PlaybackCoordinatorTest {
     private fun TestScope.coordinator(cap: Int? = null) = PlaybackCoordinator(
         host = host,
         gateway = gateway,
-        engineFactory = { FakeEngine(it).also(engines::add) },
+        engineFactory = { _, listener -> FakeEngine(listener).also(engines::add) },
         checkpoints = checkpoints,
         checkpointKey = { CheckpointKey("server", userId, it) },
         bitrateCap = { cap },
@@ -83,7 +83,7 @@ class PlaybackCoordinatorTest {
     @Test
     fun `the production host never permits playback`() = test {
         val coordinator = PlaybackCoordinator(
-            UnsupportedHostAccessMonitor(), gateway, { FakeEngine(it).also(engines::add) }, checkpoints,
+            UnsupportedHostAccessMonitor(), gateway, { _, listener -> FakeEngine(listener).also(engines::add) }, checkpoints,
             { null }, { null }, {}, backgroundScope, backgroundScope,
         )
         coordinator.onActivityActiveChanged(true)
@@ -91,6 +91,50 @@ class PlaybackCoordinatorTest {
         coordinator.play(episode(), 0)
         assertTrue(gateway.requests.isEmpty())
         assertTrue(engines.isEmpty())
+    }
+
+    @Test
+    fun `buttons on the car or headphones control the current video`() = test {
+        val coordinator = ready()
+        coordinator.play(episode(), 60_000)
+        val engine = engines.single().apply { startPlaying() }
+        engine.listener.onPauseRequested()
+        assertFalse(engine.playing)
+        assertEquals(PlaybackPhase.PAUSED, coordinator.state.value.phase)
+        engine.listener.onSeekRequested(120_000)
+        assertEquals(120_000, engine.positionMs)
+        assertFalse("seeking doesn't start a paused video", engine.playing)
+        engine.listener.onPlayRequested()
+        assertTrue(engine.playing)
+        engine.listener.onSeekRequested(Long.MAX_VALUE)
+        assertEquals(engine.durationMs, engine.positionMs)
+    }
+
+    @Test
+    fun `a play button never starts video after leaving Park, not even back in Park`() = test {
+        val coordinator = ready()
+        coordinator.play(episode(), 60_000)
+        val engine = engines.single().apply { startPlaying() }
+        host.set(HostAccess.Restricted)
+        engine.listener.onPlayRequested()
+        coordinator.assertStopped()
+        host.set(HostAccess.Parked)
+        engine.listener.onPlayRequested()
+        engine.listener.onSeekRequested(0)
+        coordinator.assertStopped()
+        assertEquals(1, engine.playCalls)
+        assertEquals(1, gateway.requests.size)
+        assertEquals(60_000, coordinator.state.value.positionMs)
+    }
+
+    @Test
+    fun `an old video's buttons can't control the next one`() = test {
+        val coordinator = ready()
+        coordinator.play(episode(), 0)
+        coordinator.play(episode(), 0)
+        engines.last().startPlaying()
+        engines.first().listener.onPauseRequested()
+        assertTrue(engines.last().playing)
     }
 
     @Test

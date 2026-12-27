@@ -199,7 +199,7 @@ class PlaybackCoordinator(
             loseAccess()
             return
         }
-        val engine = engineFactory.create(SessionListener(token))
+        val engine = engineFactory.create(request.item, SessionListener(token))
         this.stream = stream
         reporter = PlaybackReporter(
             gateway, checkpoints, checkpointKey(request.item.id), request.item, stream, reportingScope, reporter,
@@ -317,6 +317,12 @@ class PlaybackCoordinator(
         }
 
         override fun onInterrupted() = ifCurrent { pause() }
+
+        override fun onPlayRequested() = ifCurrent { resume() }
+
+        override fun onPauseRequested() = ifCurrent { pause() }
+
+        override fun onSeekRequested(positionMs: Long) = ifCurrent { seekTo(positionMs) }
 
         override fun onEnded() = ifCurrent {
             val end = currentDuration().takeIf { it > 0 } ?: currentPosition()

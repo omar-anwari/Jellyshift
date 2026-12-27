@@ -8,17 +8,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -28,6 +34,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -39,6 +47,7 @@ import com.omaranwari.jellyshift.auth.SessionState
 import com.omaranwari.jellyshift.catalog.ItemType
 import com.omaranwari.jellyshift.host.HostAccess
 import com.omaranwari.jellyshift.host.HostAccessMonitor
+import com.omaranwari.jellyshift.ui.Logo
 
 /**
  * The whole parked experience. Only a notice is drawn unless the host says the car is parked.
@@ -86,23 +95,44 @@ private fun Content(viewModel: ParkedViewModel, video: @Composable (Modifier) ->
         PlayerScreen(viewModel, video)
         return
     }
+    // Details fill the whole screen with a picture, so they bring their own back button
+    if (screen is Screen.Details) {
+        DetailsScreen(viewModel, screen.itemId)
+        return
+    }
     val tab = stack.last { it is Screen.Tab } as Screen.Tab
     BoxWithConstraints(Modifier.fillMaxSize().safeDrawingPadding()) {
-        if (maxHeight > maxWidth) {
-            Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f)) { ScreenContent(screen, viewModel) }
+        // The tabs don't fit next to everything else on a narrow screen, or with really big text
+        val narrow = maxWidth < 740.dp * LocalDensity.current.fontScale
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = EdgePadding).heightIn(min = 68.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Logo(30.dp)
+                if (narrow) {
+                    Spacer(Modifier.weight(1f))
+                } else {
+                    Row(Modifier.weight(1f).padding(start = 36.dp)) { TabItems(tab, viewModel::openTab) }
+                }
+                IconAction(
+                    R.drawable.ic_search,
+                    "Search",
+                    { viewModel.openTab(Screen.Tab.SEARCH) },
+                    Modifier.semantics { selected = tab == Screen.Tab.SEARCH },
+                    iconSize = 26.dp,
+                    background = Color.Transparent,
+                    tint = if (tab == Screen.Tab.SEARCH) MaterialTheme.colorScheme.primary else Color.White,
+                )
+                VerticalDivider(Modifier.height(22.dp).padding(end = 1.dp))
+                ParkedBadge(Modifier.padding(start = 20.dp))
+            }
+            Box(Modifier.weight(1f)) { ScreenContent(screen, viewModel) }
+            if (narrow) {
                 Row(
-                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer).padding(8.dp),
+                    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 8.dp),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                 ) { TabItems(tab, viewModel::openTab) }
-            }
-        } else {
-            Row(Modifier.fillMaxSize()) {
-                Column(
-                    Modifier.fillMaxHeight().background(MaterialTheme.colorScheme.surfaceContainer).padding(12.dp),
-                    verticalArrangement = Arrangement.SpaceEvenly,
-                ) { TabItems(tab, viewModel::openTab) }
-                Box(Modifier.weight(1f)) { ScreenContent(screen, viewModel) }
             }
         }
     }
@@ -115,8 +145,8 @@ private fun ScreenContent(screen: Screen, viewModel: ParkedViewModel) {
         Screen.Tab.MOVIES -> LibraryScreen(viewModel, ItemType.MOVIE)
         Screen.Tab.SHOWS -> LibraryScreen(viewModel, ItemType.SERIES)
         Screen.Tab.SEARCH -> SearchScreen(viewModel)
-        is Screen.Details -> DetailsScreen(viewModel, screen.itemId)
-        Screen.Player -> Unit
+        is Screen.Shelf -> ShelfScreen(viewModel, screen)
+        is Screen.Details, Screen.Player -> Unit
     }
 }
 
@@ -125,21 +155,23 @@ private fun TabItems(current: Screen.Tab, onSelect: (Screen.Tab) -> Unit) {
     TabItem(R.drawable.ic_home, "Home", current == Screen.Tab.HOME) { onSelect(Screen.Tab.HOME) }
     TabItem(R.drawable.ic_movie, "Movies", current == Screen.Tab.MOVIES) { onSelect(Screen.Tab.MOVIES) }
     TabItem(R.drawable.ic_tv, "Shows", current == Screen.Tab.SHOWS) { onSelect(Screen.Tab.SHOWS) }
-    TabItem(R.drawable.ic_search, "Search", current == Screen.Tab.SEARCH) { onSelect(Screen.Tab.SEARCH) }
 }
 
 @Composable
 private fun TabItem(@DrawableRes icon: Int, label: String, isSelected: Boolean, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(16.dp)
     val colors = MaterialTheme.colorScheme
+    val color = if (isSelected) colors.primary else colors.onSurfaceVariant
     Box(
-        Modifier.size(TouchTarget).clip(shape)
-            .background(if (isSelected) colors.primaryContainer else colors.surfaceContainer)
-            .focusOutline(shape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .semantics { selected = isSelected },
+        Modifier.height(TouchTarget).clip(CardShape).focusOutline(CardShape).clickable(role = Role.Tab, onClick = onClick)
+            .semantics { selected = isSelected }.padding(horizontal = 16.dp).width(IntrinsicSize.Max),
         Alignment.Center,
     ) {
-        Icon(painterResource(icon), label, Modifier.size(34.dp), tint = if (isSelected) colors.primary else colors.onSurfaceVariant)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(painterResource(icon), null, Modifier.size(21.dp), tint = color)
+            Text(label, color = color, style = MaterialTheme.typography.labelLarge, maxLines = 1, softWrap = false)
+        }
+        if (isSelected) {
+            Box(Modifier.align(Alignment.BottomCenter).padding(bottom = 7.dp).fillMaxWidth().height(3.dp).background(color, CircleShape))
+        }
     }
 }

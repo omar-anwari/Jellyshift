@@ -2,7 +2,9 @@ package com.omaranwari.jellyshift
 
 import com.omaranwari.jellyshift.auth.SessionManager
 import com.omaranwari.jellyshift.auth.SessionState
+import com.omaranwari.jellyshift.catalog.ItemType
 import com.omaranwari.jellyshift.catalog.JellyfinCatalogRepository
+import com.omaranwari.jellyshift.catalog.LibrarySort
 import com.omaranwari.jellyshift.core.AppError
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.playback.DecoderSupport
@@ -138,6 +140,30 @@ class JellyfinHttpTest {
         test.server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
         assertFails<AppError.Unreachable> { gateway.negotiate(StreamRequest(episode(), 0)) }
         assertTrue(sessions.state.value is SessionState.SignedIn)
+    }
+
+    @Test
+    fun `gets the tracks of the next episode, so the language settings work on it too`() = runBlocking {
+        test.server.enqueue(test.json("""{"Items":[],"TotalRecordCount":0,"StartIndex":0}"""))
+        catalog.nextEpisode(episode().copy(seriesId = UUID(5, 5)))
+        val query = checkNotNull(test.server.takeRequest().url.query)
+        assertTrue(query, "MediaStreams" in query)
+    }
+
+    @Test
+    fun `asks the server for the order that was picked`() = runBlocking {
+        val expected = mapOf(
+            LibrarySort.TITLE to ("SortName" to "Ascending"),
+            LibrarySort.ADDED to ("DateLastContentAdded" to "Descending"),
+            LibrarySort.RELEASED to ("PremiereDate" to "Descending"),
+        )
+        for ((sort, wanted) in expected) {
+            test.server.enqueue(test.json("""{"Items":[],"TotalRecordCount":0,"StartIndex":0}"""))
+            catalog.library(ItemType.SERIES, sort, 0, 10)
+            val url = test.server.takeRequest().url
+            assertEquals(wanted.first, url.queryParameterValues("sortBy").first()?.substringBefore(','))
+            assertEquals(wanted.second, url.queryParameter("sortOrder"))
+        }
     }
 
     @Test

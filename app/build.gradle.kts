@@ -54,7 +54,8 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
         unitTests.all {
-            it.maxParallelForks = 4
+            // GitHub's runners have less memory than a PC
+            it.maxParallelForks = if (providers.environmentVariable("CI").isPresent) 2 else 4
             it.maxHeapSize = "2g"
         }
     }
@@ -78,6 +79,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.hls)
     implementation(libs.media3.okhttp)
+    implementation(libs.media3.session)
     implementation(libs.media3.ui)
     implementation(libs.jellyfin.core)
     implementation(libs.okhttp)

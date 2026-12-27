@@ -15,8 +15,8 @@ class ReconcilingCatalogRepository(
         )
     }
 
-    override suspend fun library(type: ItemType, startIndex: Int, limit: Int) =
-        reconciling { library(type, startIndex, limit) } then { page, fix -> page.copy(items = page.items.map(fix)) }
+    override suspend fun library(type: ItemType, sort: LibrarySort, startIndex: Int, limit: Int) =
+        reconciling { library(type, sort, startIndex, limit) } then { page, fix -> page.copy(items = page.items.map(fix)) }
 
     override suspend fun search(query: String) = reconciling { search(query) } then { items, fix -> items.map(fix) }
 

@@ -1,5 +1,6 @@
 package com.omaranwari.jellyshift.playback
 
+import com.omaranwari.jellyshift.catalog.MediaItem
 import com.omaranwari.jellyshift.core.AppError
 
 /** One player for one stream, only the coordinator creates, uses and releases it, on the main thread */
@@ -25,6 +26,11 @@ interface PlayerEngine {
 
         /** Lost audio focus or the headphones got unplugged */
         fun onInterrupted()
+
+        /** Someone used the buttons on the car, headphones or a watch. These are only requests, the coordinator decides */
+        fun onPlayRequested()
+        fun onPauseRequested()
+        fun onSeekRequested(positionMs: Long)
         fun onEnded()
 
         /** Couldn't find the embedded track we asked for in the file */
@@ -33,7 +39,7 @@ interface PlayerEngine {
     }
 
     fun interface Factory {
-        fun create(listener: Listener): PlayerEngine
+        fun create(item: MediaItem, listener: Listener): PlayerEngine
     }
 }
 

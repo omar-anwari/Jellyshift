@@ -8,6 +8,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 data class ServerUrl private constructor(val url: HttpUrl) {
     override fun toString(): String = url.toString()
 
+    /** Shorter for the screen, like "media.example.com/jellyfin" */
+    val label: String get() = url.toString().removePrefix("https://").trimEnd('/')
+
     /** True if [other] is on this server's origin, which means it's allowed to get credentials */
     fun isSameOrigin(other: HttpUrl): Boolean =
         other.scheme == url.scheme && other.host == url.host && other.port == url.port
