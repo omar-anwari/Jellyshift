@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
@@ -36,6 +37,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -44,7 +46,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import com.omaranwari.jellyshift.R
 import com.omaranwari.jellyshift.catalog.ItemType
@@ -103,15 +104,8 @@ fun WatchProgress(item: MediaItem, modifier: Modifier = Modifier) {
     }
 }
 
-/** Only ever draw this where the host has already said the car is parked */
-@Composable
-fun ParkedBadge(modifier: Modifier = Modifier) {
-    val color = MaterialTheme.colorScheme.primary
-    Row(modifier, Arrangement.spacedBy(8.dp), Alignment.CenterVertically) {
-        Icon(painterResource(R.drawable.ic_parked), null, Modifier.size(21.dp), tint = color)
-        Text("Parked", color = color, style = MaterialTheme.typography.titleSmall, maxLines = 1, softWrap = false)
-    }
-}
+/** Off when they don't want anything written on the covers */
+val LocalCoverLabels = staticCompositionLocalOf { true }
 
 @Composable
 private fun Pill(text: String, modifier: Modifier = Modifier) {
@@ -148,7 +142,7 @@ fun LandscapeCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Mod
                 null,
                 Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 13.dp).size(36.dp).background(Scrim, CircleShape).padding(10.dp),
             )
-            if (item.resumeMs > 0) item.timeLeft?.let { Pill(it, Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 13.dp)) }
+            if (LocalCoverLabels.current && item.resumeMs > 0) item.timeLeft?.let { Pill(it, Modifier.align(Alignment.BottomEnd).padding(end = 9.dp, bottom = 13.dp)) }
             WatchProgress(item, Modifier.align(Alignment.BottomStart))
         }
         CardText(item.heading, item.subheading ?: listOfNotNull("Movie", item.runtimeMs?.let(::formatMinutes)).joinToString(" · "))
@@ -166,7 +160,7 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
             val unwatched = item.unplayedCount ?: 0
             when {
                 item.played -> WatchedBadge(Modifier.align(Alignment.TopEnd).padding(8.dp))
-                item.type == ItemType.SERIES && unwatched > 0 ->
+                LocalCoverLabels.current && item.type == ItemType.SERIES && unwatched > 0 ->
                     Pill("$unwatched unwatched", Modifier.align(Alignment.BottomEnd).padding(9.dp))
             }
             WatchProgress(item, Modifier.align(Alignment.BottomStart))
@@ -250,7 +244,10 @@ fun IconAction(
                 Text(
                     overlay,
                     Modifier.clearAndSetSemantics {},
-                    style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp, lineHeight = 12.sp, fontWeight = FontWeight.Bold),
+                    // Has to stay inside the arrow, so it doesn't grow with the text size
+                    style = with(LocalDensity.current) {
+                        MaterialTheme.typography.labelMedium.copy(fontSize = 11.dp.toSp(), lineHeight = 12.dp.toSp(), fontWeight = FontWeight.Bold)
+                    },
                 )
             }
         }

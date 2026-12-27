@@ -7,6 +7,8 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.omaranwari.jellyshift.ui.phone.PhoneApp
@@ -25,6 +27,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // The theme is always dark no matter what the phone uses
         SystemBarStyle.dark(Color.TRANSPARENT).let { enableEdgeToEdge(it, it) }
-        setContent { PhoneTheme { PhoneApp(viewModel) } }
+        setContent {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            PhoneTheme(settings.accent) { PhoneApp(viewModel) }
+        }
     }
 }

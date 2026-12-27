@@ -57,8 +57,14 @@ open.
 
 ## Look
 
-The app follows the pictures in `design/_reference`, and the icon comes from `design/Jellyshift-Mark.svg`. Text on the
-car screen is smaller than the 24sp Google suggests for its top quality tier. All sizes are in `ui/theme/Theme.kt`.
+The icon comes from `design/Jellyshift-Mark.svg`. Text on the car screen is smaller than the 24sp Google suggests for its
+top quality tier. All sizes are in `ui/theme/Theme.kt`.
+
+**Car screen** in the phone's settings changes the Home rows, the video controls, the color and the text size. Changes show
+on the car right away.
+
+The page of a movie or episode has its audio, subtitles and quality, so they can be set before it starts. They begin on
+what would play anyway, and a pick is remembered for that video until the app closes.
 
 - Font: [DM Sans](https://github.com/googlefonts/dm-fonts) (SIL Open Font License)
 - Icons: [Lucide](https://lucide.dev) (ISC License)

@@ -29,6 +29,8 @@ class ExoPlayerEngine(
     context: Context,
     httpClient: OkHttpClient,
     item: com.omaranwari.jellyshift.catalog.MediaItem,
+    /** How far the back and forward buttons on the car jump, same as the ones on screen */
+    skipMs: Long,
     private val listener: PlayerEngine.Listener,
 ) : PlayerEngine, Player.Listener {
 
@@ -36,8 +38,8 @@ class ExoPlayerEngine(
         .setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(httpClient)))
         .setHandleAudioBecomingNoisy(true)
         .setReleaseTimeoutMs(RELEASE_TIMEOUT_MS)
-        .setSeekBackIncrementMs(SKIP_MS)
-        .setSeekForwardIncrementMs(SKIP_MS)
+        .setSeekBackIncrementMs(skipMs)
+        .setSeekForwardIncrementMs(skipMs)
         .build()
 
     val controls = MediaControls(context, player, item, httpClient, listener)

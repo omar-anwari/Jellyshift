@@ -1,8 +1,10 @@
 package com.omaranwari.jellyshift.ui.parked
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -45,9 +47,11 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
@@ -65,25 +69,32 @@ private val BarHeight = 78.dp
 @Composable
 fun DetailsScreen(viewModel: ParkedViewModel, itemId: UUID) {
     val details by viewModel.details.collectAsStateWithLifecycle()
-    Box(Modifier.fillMaxSize()) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val picks by viewModel.picks.collectAsStateWithLifecycle()
+    var panel by remember(itemId) { mutableStateOf<OptionPanel?>(null) }
+    // Screen readers shouldn't wander behind an open panel
+    Box(if (panel == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) {
         when (val state = details) {
             Load.Loading -> LoadingBox()
             is Load.Failed -> Message(state.message, actionLabel = "Try again", onAction = { viewModel.loadDetails(itemId) })
-            is Load.Ready -> Details(state.value, viewModel)
+            is Load.Ready -> Details(state.value, viewModel, panel) { panel = it }
         }
-        Row(
-            Modifier.fillMaxWidth().safeDrawingPadding().padding(start = EdgePadding - 8.dp, end = EdgePadding, top = 12.dp),
-            Arrangement.SpaceBetween,
-            Alignment.CenterVertically,
-        ) {
-            IconAction(R.drawable.ic_back, "Back", viewModel::back)
-            ParkedBadge()
-        }
+        IconAction(
+            R.drawable.ic_back, "Back", viewModel::back,
+            Modifier.safeDrawingPadding().padding(start = EdgePadding - 8.dp, top = 12.dp),
+        )
+    }
+    val item = (details as? Load.Ready)?.value?.item
+    panel?.let { open ->
+        if (item == null) return@let
+        BackHandler { panel = null }
+        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)).pointerInput(Unit) { detectTapGestures { panel = null } })
+        TrackPanel(open, item, item.options(settings, picks[item.id]), settings, viewModel) { panel = null }
     }
 }
 
 @Composable
-private fun Details(state: DetailsState, viewModel: ParkedViewModel) {
+private fun Details(state: DetailsState, viewModel: ParkedViewModel, panel: OptionPanel?, onPanel: (OptionPanel) -> Unit) {
     val item = state.item
     val isSeries = item.type == ItemType.SERIES
     var expanded by rememberSaveable(item.id) { mutableStateOf(isSeries) }
@@ -103,6 +114,7 @@ private fun Details(state: DetailsState, viewModel: ParkedViewModel) {
         ) {
             item(key = "header") {
                 Header(item, viewModel, if (wide) Modifier.fillMaxWidth(0.62f).widthIn(max = 620.dp) else Modifier.fillMaxWidth())
+                if (item.isPlayable) Options(item, viewModel, panel, onPanel)
             }
             if (isSeries) {
                 seasons(state, viewModel)
@@ -175,6 +187,22 @@ private fun Header(item: MediaItem, viewModel: ParkedViewModel, modifier: Modifi
                     ParkedButton("Play", { viewModel.play(item) }, Modifier.focusRequester(focus), R.drawable.ic_play)
                 }
             }
+        }
+    }
+}
+
+/** Audio, subtitles and quality, so they're right before the video even starts */
+@Composable
+private fun Options(item: MediaItem, viewModel: ParkedViewModel, panel: OptionPanel?, onPanel: (OptionPanel) -> Unit) {
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val picks by viewModel.picks.collectAsStateWithLifecycle()
+    // Closing the panel goes back to the button that opened it
+    var opened by remember { mutableStateOf<OptionPanel?>(null) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(panel) { if (panel != null) opened = panel else if (opened != null) focus.requestFocus() }
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        VideoOptionPills(item.options(settings, picks[item.id]), settings, onPanel) {
+            if (it == opened) Modifier.focusRequester(focus) else Modifier
         }
     }
 }

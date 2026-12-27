@@ -9,13 +9,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.omaranwari.jellyshift.R
 
-/** The mark with the name next to it, or just the mark when there's no room */
+/** It's a picture more than text, so the name doesn't grow with the text size. The mark with the name next to it, or just the mark when there's no room */
 @Composable
 fun Logo(size: Dp, modifier: Modifier = Modifier, showName: Boolean = true) {
     Row(modifier, Arrangement.spacedBy(size * 0.2f), Alignment.CenterVertically) {
@@ -24,8 +25,8 @@ fun Logo(size: Dp, modifier: Modifier = Modifier, showName: Boolean = true) {
             Text(
                 "Jellyshift",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = (size.value * 0.82f).sp,
-                    lineHeight = size.value.sp,
+                    fontSize = with(LocalDensity.current) { (size * 0.82f).toSp() },
+                    lineHeight = with(LocalDensity.current) { size.toSp() },
                     fontWeight = FontWeight.Medium,
                     letterSpacing = (-0.8).sp,
                 ),

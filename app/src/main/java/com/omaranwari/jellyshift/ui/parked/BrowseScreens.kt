@@ -32,6 +32,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
@@ -53,6 +55,8 @@ import com.omaranwari.jellyshift.R
 import com.omaranwari.jellyshift.catalog.HomeContent
 import com.omaranwari.jellyshift.catalog.ItemType
 import com.omaranwari.jellyshift.catalog.LibrarySort
+import com.omaranwari.jellyshift.catalog.MediaItem
+import com.omaranwari.jellyshift.core.HomeRow
 
 private val GridPadding = PaddingValues(start = EdgePadding, end = EdgePadding, bottom = 24.dp)
 private val Posters = GridCells.Adaptive(160.dp)
@@ -60,21 +64,34 @@ private val Posters = GridCells.Adaptive(160.dp)
 @Composable
 fun HomeScreen(viewModel: ParkedViewModel) {
     val home by viewModel.home.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
     when (val state = home) {
         Load.Loading -> LoadingBox()
         is Load.Failed -> Message(state.message, actionLabel = "Try again", onAction = viewModel::refreshHome)
-        is Load.Ready -> if (state.value.isEmpty) {
+        is Load.Ready -> if (settings.homeRows.isEmpty()) {
+            Message("Every Home row is turned off. You can turn them back on in Jellyshift on your phone.")
+        } else if (settings.homeRows.all { state.value.items(it).isEmpty() }) {
             Message("Nothing here yet. Movies and shows from your server will appear here.", actionLabel = "Refresh", onAction = viewModel::refreshHome)
         } else {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Screen.Shelf.entries.forEach { shelf(it, state.value, viewModel) }
+                settings.homeRows.forEach { shelf(it, state.value, viewModel) }
             }
         }
     }
 }
 
-private fun LazyListScope.shelf(shelf: Screen.Shelf, home: HomeContent, viewModel: ParkedViewModel) {
-    val items = shelf.items(home)
+private fun HomeContent.items(row: HomeRow): List<MediaItem> = when (row) {
+    HomeRow.CONTINUE -> continueWatching
+    HomeRow.NEXT_UP -> nextUp
+    HomeRow.NEW_MOVIES -> recentMovies
+    HomeRow.NEW_SHOWS -> recentShows
+}
+
+/** Things to keep watching get a wide picture, new things get their poster */
+private val HomeRow.landscape: Boolean get() = this == HomeRow.CONTINUE || this == HomeRow.NEXT_UP
+
+private fun LazyListScope.shelf(shelf: HomeRow, home: HomeContent, viewModel: ParkedViewModel) {
+    val items = home.items(shelf)
     if (items.isEmpty()) return
     item(key = shelf.name) {
         Column {
@@ -91,9 +108,9 @@ private fun LazyListScope.shelf(shelf: Screen.Shelf, home: HomeContent, viewMode
 
 /** One row of Home with everything in it */
 @Composable
-fun ShelfScreen(viewModel: ParkedViewModel, shelf: Screen.Shelf) {
+fun ShelfScreen(viewModel: ParkedViewModel, shelf: HomeRow) {
     val home by viewModel.home.collectAsStateWithLifecycle()
-    val items = (home as? Load.Ready)?.value?.let(shelf.items).orEmpty()
+    val items = (home as? Load.Ready)?.value?.items(shelf).orEmpty()
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.padding(horizontal = EdgePadding - 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconAction(R.drawable.ic_back, "Back", viewModel::back)
@@ -151,19 +168,23 @@ private fun SortMenu(sort: LibrarySort, onSelect: (LibrarySort) -> Unit) {
             Text(sort.label, color = color, style = MaterialTheme.typography.titleSmall)
             Icon(painterResource(R.drawable.ic_chevron_down), null, Modifier.size(20.dp), tint = color)
         }
+        // A popup starts over with the device's own text size, so pass ours along
+        val density = LocalDensity.current
         DropdownMenu(open, { open = false }, containerColor = MaterialTheme.colorScheme.surfaceContainerHigh) {
-            LibrarySort.entries.forEach { option ->
-                DropdownMenuItem(
-                    text = { Text(option.label, style = MaterialTheme.typography.bodyLarge) },
-                    onClick = {
-                        open = false
-                        onSelect(option)
-                    },
-                    modifier = Modifier.heightIn(min = TouchTarget).semantics { selected = option == sort },
-                    trailingIcon = if (option != sort) null else {
-                        { Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary) }
-                    },
-                )
+            CompositionLocalProvider(LocalDensity provides density) {
+                LibrarySort.entries.forEach { option ->
+                    DropdownMenuItem(
+                        text = { Text(option.label, style = MaterialTheme.typography.bodyLarge) },
+                        onClick = {
+                            open = false
+                            onSelect(option)
+                        },
+                        modifier = Modifier.heightIn(min = TouchTarget).semantics { selected = option == sort },
+                        trailingIcon = if (option != sort) null else {
+                            { Icon(painterResource(R.drawable.ic_check), null, tint = MaterialTheme.colorScheme.primary) }
+                        },
+                    )
+                }
             }
         }
     }

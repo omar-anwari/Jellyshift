@@ -45,14 +45,13 @@ import com.omaranwari.jellyshift.host.SimulatedHost
 import com.omaranwari.jellyshift.ui.parked.ParkedApp
 import com.omaranwari.jellyshift.ui.parked.ParkedLifecycle
 import com.omaranwari.jellyshift.ui.parked.ParkedViewModel
-import com.omaranwari.jellyshift.ui.theme.ParkedTheme
 import com.omaranwari.jellyshift.ui.theme.PhoneTheme
 
 /** Shows the parked screen on a phone or emulator with a simulated car, this isn't Android Auto */
 class PreviewActivity : ComponentActivity() {
     private val viewModel: ParkedViewModel by viewModels {
         viewModelFactory {
-            initializer { appContainer.run { ParkedViewModel(catalog, playback, sessions.state) } }
+            initializer { appContainer.run { ParkedViewModel(catalog, playback, sessions.state, currentSettings) } }
         }
     }
 
@@ -104,7 +103,7 @@ private fun Preview(viewModel: ParkedViewModel) {
             val height = if (size == PreviewSize.FILL) maxHeight else size.height.dp * scale
             Box(Modifier.requiredSize(width, height).border(1.dp, Color.DarkGray)) {
                 CompositionLocalProvider(LocalDensity provides Density(density.density * scale, 1f)) {
-                    ParkedTheme { ParkedApp(viewModel, SimulatedHost) }
+                    ParkedApp(viewModel, SimulatedHost)
                 }
             }
         }

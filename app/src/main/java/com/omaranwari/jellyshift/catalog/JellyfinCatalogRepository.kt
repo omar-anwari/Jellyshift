@@ -136,7 +136,7 @@ class JellyfinCatalogRepository(
                 isMissing = false,
                 limit = 2,
                 // This one gets played right away, and the language settings can't pick a track without these
-                fields = FIELDS + ItemFields.MEDIA_STREAMS,
+                fields = FIELDS + ItemFields.MEDIA_STREAMS + ItemFields.MEDIA_SOURCES,
                 enableUserData = true,
             ).content.items.toModels(session).firstOrNull { it.id != episode.id }
         }
@@ -176,7 +176,8 @@ internal fun BaseItemDto.toModel(session: Session): MediaItem? {
     val ownPrimary = image(id, "Primary", primary, if (itemType == ItemType.EPISODE) LANDSCAPE_WIDTH else POSTER_WIDTH)
     val ownBackdrop = backdropImageTags?.firstOrNull()
     val parentBackdrop = parentBackdropImageTags?.firstOrNull()
-    val streams = mediaStreams ?: mediaSources?.firstOrNull()?.mediaStreams.orEmpty()
+    val source = mediaSources?.firstOrNull()
+    val streams = source?.mediaStreams ?: mediaStreams.orEmpty()
     val video = streams.firstOrNull { it.type == MediaStreamType.VIDEO }
     return MediaItem(
         id = id,
@@ -210,10 +211,16 @@ internal fun BaseItemDto.toModel(session: Session): MediaItem? {
             ?: image(id, "Primary", primary, BACKDROP_WIDTH).takeIf { itemType == ItemType.EPISODE },
         audioStreams = streams.filter { it.type == MediaStreamType.AUDIO }.map { it.toSummary() },
         subtitleStreams = streams.filter { it.type == MediaStreamType.SUBTITLE }.map { it.toSummary() },
+        mediaSourceId = source?.id,
+        defaultAudio = source?.defaultAudioStreamIndex,
+        defaultSubtitle = source?.defaultSubtitleStreamIndex,
     )
 }
 
-private fun MediaStream.toSummary() = StreamSummary(index, language, isDefault, isForced)
+private fun MediaStream.toSummary() = StreamSummary(index, language, isDefault, isForced, label)
+
+internal val MediaStream.label: String
+    get() = displayTitle?.takeIf { it.isNotBlank() } ?: title ?: language ?: "Track $index"
 
 private const val POSTER_WIDTH = 360
 private const val LANDSCAPE_WIDTH = 640

@@ -88,10 +88,13 @@ import com.omaranwari.jellyshift.R
 import com.omaranwari.jellyshift.auth.ServerInfo
 import com.omaranwari.jellyshift.auth.Session
 import com.omaranwari.jellyshift.auth.SessionState
+import com.omaranwari.jellyshift.core.Accent
 import com.omaranwari.jellyshift.core.Settings
+import com.omaranwari.jellyshift.core.TextSize
 import com.omaranwari.jellyshift.ui.Languages
 import com.omaranwari.jellyshift.ui.Logo
 import com.omaranwari.jellyshift.ui.QualityOptions
+import com.omaranwari.jellyshift.ui.theme.color
 
 @Composable
 fun PhoneApp(viewModel: PhoneViewModel) {
@@ -109,7 +112,7 @@ fun PhoneApp(viewModel: PhoneViewModel) {
 
 /** Scrolls when it has to, and [bottom] stays at the bottom of the screen when there's room */
 @Composable
-private fun Page(
+internal fun Page(
     title: String? = null,
     onBack: (() -> Unit)? = null,
     bottom: @Composable ColumnScope.() -> Unit = {},
@@ -136,7 +139,7 @@ private fun Page(
 private fun Headline(text: String) = Text(text, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineLarge)
 
 @Composable
-private fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = false) = Text(
+internal fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = false) = Text(
     text,
     modifier,
     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -144,7 +147,7 @@ private fun Muted(text: String, modifier: Modifier = Modifier, small: Boolean = 
 )
 
 @Composable
-private fun PillButton(
+internal fun PillButton(
     label: String,
     @DrawableRes icon: Int?,
     onClick: () -> Unit,
@@ -192,7 +195,7 @@ private fun OlderServerWarning(server: ServerInfo) {
 }
 
 private val FieldShape = RoundedCornerShape(16.dp)
-private val CardShape = RoundedCornerShape(20.dp)
+internal val CardShape = RoundedCornerShape(20.dp)
 
 @Composable
 private fun fieldColors() = MaterialTheme.colorScheme.surfaceContainerLowest.let {
@@ -294,7 +297,7 @@ private fun AndroidAutoNotice() = Muted(
 
 /** The rounded box that settings and options sit in */
 @Composable
-private fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
+internal fun Group(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val colors = MaterialTheme.colorScheme
     Surface(Modifier.fillMaxWidth(), CardShape, colors.surfaceContainer, colors.onSurface) {
         Column(modifier.padding(horizontal = 18.dp), content = content)
@@ -433,7 +436,7 @@ private fun Credentials(state: SignInState, server: ServerInfo, viewModel: Phone
 
 // region Signed in
 
-private enum class SettingsPage { MAIN, AUDIO, SUBTITLES, QUALITY, CELLULAR }
+private enum class SettingsPage { MAIN, AUDIO, SUBTITLES, QUALITY, CELLULAR, ROWS, CONTROLS, SKIP, HIDE, COLOR, TEXT_SIZE }
 
 @Composable
 private fun SignedIn(viewModel: PhoneViewModel, session: Session) {
@@ -462,6 +465,31 @@ private fun SignedIn(viewModel: PhoneViewModel, session: Session) {
             "Limit streaming quality on mobile data. This setting won't affect Wi-Fi playback.",
             QUALITY_NOTE, QualityOptions.all, settings.cellularMaxBitrate, back, QualityOptions::label,
         ) { value -> viewModel.updateSettings { it.copy(cellularMaxBitrate = value) } }
+        SettingsPage.ROWS -> HomeRowsPage(settings, back, viewModel::updateSettings)
+        SettingsPage.CONTROLS -> VideoControlsPage(
+            settings, back, onSkip = { page = SettingsPage.SKIP }, onHide = { page = SettingsPage.HIDE }, viewModel::updateSettings,
+        )
+        SettingsPage.SKIP -> ChoicePage(
+            "Skip length",
+            "How far the back and forward buttons jump. The buttons on your car or headphones follow this from the next video.",
+            null, SkipLengths, settings.skipSeconds, { page = SettingsPage.CONTROLS }, ::secondsLabel,
+        ) { value -> viewModel.updateSettings { it.copy(skipSeconds = value) } }
+        SettingsPage.HIDE -> ChoicePage(
+            "Hide controls",
+            "How long the buttons stay on top of a playing video. Tap the video to bring them back.",
+            null, HideTimes, settings.controlsSeconds, { page = SettingsPage.CONTROLS }, ::secondsLabel,
+        ) { value -> viewModel.updateSettings { it.copy(controlsSeconds = value) } }
+        SettingsPage.COLOR -> ChoicePage(
+            "Color",
+            "Used for buttons, progress and anything that's selected, on the car and in this app.",
+            null, Accent.entries.map { it to it.label }, settings.accent, back,
+            leading = { Box(Modifier.size(24.dp).background(it.color, CircleShape)) },
+        ) { value -> viewModel.updateSettings { it.copy(accent = value) } }
+        SettingsPage.TEXT_SIZE -> ChoicePage(
+            "Text size",
+            "Only changes the car screen. This app follows your phone's own text size.",
+            null, TextSize.entries.map { it to it.label }, settings.textSize, back,
+        ) { value -> viewModel.updateSettings { it.copy(textSize = value) } }
     }
 }
 
@@ -482,20 +510,23 @@ private fun SettingsMain(viewModel: PhoneViewModel, session: Session, settings: 
             HorizontalDivider()
             SettingRow(R.drawable.ic_signal, "Cellular bitrate limit", QualityOptions.label(settings.cellularMaxBitrate), true) { onOpen(SettingsPage.CELLULAR) }
             HorizontalDivider()
-            Row(
-                Modifier.fillMaxWidth().toggleable(
-                    value = settings.burnInStyledSubtitles,
-                    role = Role.Switch,
-                    onValueChange = { on -> viewModel.updateSettings { it.copy(burnInStyledSubtitles = on) } },
-                ),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                RowText(
-                    R.drawable.ic_styling, "Keep full anime subtitle styling",
-                    "Your server draws styled (ASS) subtitles into the picture. This uses more server power.",
-                    Modifier.weight(1f),
-                )
-                Switch(checked = settings.burnInStyledSubtitles, onCheckedChange = null, Modifier.padding(start = 12.dp))
+            ToggleRow(
+                R.drawable.ic_styling, "Keep full anime subtitle styling",
+                "Your server draws styled (ASS) subtitles into the picture. This uses more server power.",
+                settings.burnInStyledSubtitles,
+            ) { on -> viewModel.updateSettings { it.copy(burnInStyledSubtitles = on) } }
+        }
+        Section("Car screen") {
+            SettingRow(R.drawable.ic_rows, "Home rows", rowsSummary(settings), true) { onOpen(SettingsPage.ROWS) }
+            HorizontalDivider()
+            SettingRow(R.drawable.ic_quality, "Video controls", controlsSummary(settings), true) { onOpen(SettingsPage.CONTROLS) }
+            HorizontalDivider()
+            SettingRow(R.drawable.ic_color, "Color", settings.accent.label, true) { onOpen(SettingsPage.COLOR) }
+            HorizontalDivider()
+            SettingRow(R.drawable.ic_text_size, "Text size", settings.textSize.label, true) { onOpen(SettingsPage.TEXT_SIZE) }
+            HorizontalDivider()
+            ToggleRow(R.drawable.ic_label, "Labels on covers", "Time left and how many episodes you haven't watched.", settings.coverLabels) { on ->
+                viewModel.updateSettings { it.copy(coverLabels = on) }
             }
         }
         Section("Server") {
@@ -546,7 +577,7 @@ private fun Section(title: String, content: @Composable ColumnScope.() -> Unit) 
 }
 
 @Composable
-private fun SettingRow(
+internal fun SettingRow(
     @DrawableRes icon: Int,
     label: String,
     value: String?,
@@ -557,6 +588,17 @@ private fun SettingRow(
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick), verticalAlignment = Alignment.CenterVertically) {
         RowText(icon, label, value, Modifier.weight(1f), valueColor)
         if (arrow) Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun ToggleRow(@DrawableRes icon: Int, label: String, value: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(checked, role = Role.Switch, onValueChange = onChange),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RowText(icon, label, value, Modifier.weight(1f))
+        Switch(checked, onCheckedChange = null, Modifier.padding(start = 12.dp))
     }
 }
 
@@ -589,6 +631,7 @@ private fun <T> ChoicePage(
     current: T,
     onBack: () -> Unit,
     label: (T) -> String = { "$it" },
+    leading: (@Composable (T) -> Unit)? = null,
     onSave: (T) -> Unit,
 ) {
     // The saved one always has to be in the list, even if we don't offer it anymore
@@ -609,6 +652,7 @@ private fun <T> ChoicePage(
                     Alignment.CenterVertically,
                 ) {
                     RadioButton(value == picked, onClick = null)
+                    leading?.invoke(value)
                     Text(name, style = MaterialTheme.typography.titleMedium)
                 }
             }

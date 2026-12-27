@@ -20,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mockwebserver3.Dispatcher
@@ -87,6 +88,27 @@ class JellyfinHttpTest {
             assertFalse("no token in the address", url.contains("secret"))
             assertFalse("no file path in the address", url.contains("private"))
         }
+    }
+
+    @Test
+    fun `says which version a picked track belongs to`() = runBlocking {
+        val item = episode().copy(mediaSourceId = "version")
+        for ((request, expected) in listOf(StreamRequest(item, 0, audioIndex = 2) to "version", StreamRequest(item, 0) to null)) {
+            test.server.enqueue(fixture("playback-info.json"))
+            gateway.negotiate(request)
+            assertEquals(expected, test.server.takeRequest().json()["MediaSourceId"]?.jsonPrimitive?.contentOrNull)
+        }
+    }
+
+    @Test
+    fun `reads the tracks of an item and what plays by default`() = runBlocking {
+        val sources = checkNotNull(javaClass.getResource("/jellyfin/playback-info.json")).readText()
+        val source = Json.parseToJsonElement(sources).jsonObject.getValue("MediaSources").toString()
+        test.server.enqueue(test.json("""{"Id":"${UUID(1, 2)}","Type":"Episode","MediaType":"Video","Name":"Pilot","MediaSources":$source}"""))
+        val item = catalog.item(UUID(1, 2))
+        assertEquals("5ef80fd15d545863170e0948a61fc07f", item.mediaSourceId)
+        assertEquals("Japanese - AAC - Stereo", item.audioStreams.first().label)
+        assertTrue(item.audioStreams.any { it.index == item.defaultAudio })
     }
 
     @Test

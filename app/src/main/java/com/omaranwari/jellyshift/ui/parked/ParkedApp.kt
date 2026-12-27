@@ -24,8 +24,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,6 +48,7 @@ import com.omaranwari.jellyshift.catalog.ItemType
 import com.omaranwari.jellyshift.host.HostAccess
 import com.omaranwari.jellyshift.host.HostAccessMonitor
 import com.omaranwari.jellyshift.ui.Logo
+import com.omaranwari.jellyshift.ui.theme.ParkedTheme
 
 /**
  * The whole parked experience. Only a notice is drawn unless the host says the car is parked.
@@ -62,14 +63,19 @@ fun ParkedApp(
 ) {
     val access = rememberHostAccess(host)
     val session by viewModel.session.collectAsStateWithLifecycle()
-    Surface(Modifier.fillMaxSize()) {
-        when {
-            access != HostAccess.Parked -> Message(
-                if (access is HostAccess.Unknown) "Jellyshift can't confirm that you're parked." else "Jellyshift is only available while you're parked.",
-            )
-            session is SessionState.Loading -> LoadingBox()
-            session !is SessionState.SignedIn -> Message("Open Jellyshift on your phone to sign in.")
-            else -> Content(viewModel, video)
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    ParkedTheme(settings.accent, settings.textSize) {
+        CompositionLocalProvider(LocalCoverLabels provides settings.coverLabels) {
+            Surface(Modifier.fillMaxSize()) {
+                when {
+                    access != HostAccess.Parked -> Message(
+                        if (access is HostAccess.Unknown) "Jellyshift can't confirm that you're parked." else "Jellyshift is only available while you're parked.",
+                    )
+                    session is SessionState.Loading -> LoadingBox()
+                    session !is SessionState.SignedIn -> Message("Open Jellyshift on your phone to sign in.")
+                    else -> Content(viewModel, video)
+                }
+            }
         }
     }
 }
@@ -124,8 +130,6 @@ private fun Content(viewModel: ParkedViewModel, video: @Composable (Modifier) ->
                     background = Color.Transparent,
                     tint = if (tab == Screen.Tab.SEARCH) MaterialTheme.colorScheme.primary else Color.White,
                 )
-                VerticalDivider(Modifier.height(22.dp).padding(end = 1.dp))
-                ParkedBadge(Modifier.padding(start = 20.dp))
             }
             Box(Modifier.weight(1f)) { ScreenContent(screen, viewModel) }
             if (narrow) {
@@ -145,7 +149,7 @@ private fun ScreenContent(screen: Screen, viewModel: ParkedViewModel) {
         Screen.Tab.MOVIES -> LibraryScreen(viewModel, ItemType.MOVIE)
         Screen.Tab.SHOWS -> LibraryScreen(viewModel, ItemType.SERIES)
         Screen.Tab.SEARCH -> SearchScreen(viewModel)
-        is Screen.Shelf -> ShelfScreen(viewModel, screen)
+        is Screen.Shelf -> ShelfScreen(viewModel, screen.row)
         is Screen.Details, Screen.Player -> Unit
     }
 }

@@ -33,13 +33,14 @@ class FakeAuthGateway : AuthGateway {
     override suspend fun signOut(session: Session) = Unit
 }
 
-fun signInViewModel(gateway: AuthGateway, folder: File): PhoneViewModel {
-    val signedOut = object : SessionStore {
-        override suspend fun load(): Session? = null
+/** Signed out unless there's a [session] */
+fun signInViewModel(gateway: AuthGateway, folder: File, session: Session? = null): PhoneViewModel {
+    val store = object : SessionStore {
+        override suspend fun load(): Session? = session
         override suspend fun save(session: Session) = Unit
         override suspend fun clear() = Unit
     }
-    val sessions = SessionManager(signedOut, gateway, CoroutineScope(Dispatchers.Main)) { _, _ -> }
+    val sessions = SessionManager(store, gateway, CoroutineScope(Dispatchers.Main)) { _, _ -> }
     runBlocking { sessions.restore() }
     val settings = SettingsStore(PreferenceDataStoreFactory.create { File(folder, "settings.preferences_pb") })
     return PhoneViewModel(sessions, gateway, settings)

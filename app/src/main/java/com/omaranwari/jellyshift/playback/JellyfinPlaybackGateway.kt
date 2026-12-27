@@ -31,11 +31,13 @@ class JellyfinPlaybackGateway(
         val settings = settings()
         val maxBitrate = request.maxBitrate ?: DeviceProfiles.DEFAULT_MAX_BITRATE
         val tracks = TrackPreferences.choose(request, settings)
+        // Without the version the server ignores the picked tracks when it converts, and plays its own default
+        val sourceId = request.mediaSourceId ?: request.item.mediaSourceId.takeIf { tracks != TrackPreferences.Choice(null, null) }
         val response = api.mediaInfoApi.getPostedPlaybackInfo(
             itemId = request.item.id,
             data = PlaybackInfoDto(
                 userId = session.userId,
-                mediaSourceId = request.mediaSourceId,
+                mediaSourceId = sourceId,
                 maxStreamingBitrate = maxBitrate,
                 startTimeTicks = request.startPositionMs.msToTicks(),
                 audioStreamIndex = tracks.audioIndex,
@@ -50,7 +52,7 @@ class JellyfinPlaybackGateway(
             ),
         ).content
         if (response.errorCode != null) throw AppError.NoCompatibleStream()
-        val source = response.mediaSources.firstOrNull { it.id == request.mediaSourceId }
+        val source = response.mediaSources.firstOrNull { it.id == sourceId }
             ?: response.mediaSources.firstOrNull()
             ?: throw AppError.NoCompatibleStream()
         StreamChooser.choose(

@@ -87,9 +87,12 @@ class PlaybackCoordinator(
 
     // region User actions
 
-    fun play(item: MediaItem, startPositionMs: Long, audioIndex: Int? = null, subtitleIndex: Int? = null) {
+    fun play(item: MediaItem, startPositionMs: Long, audioIndex: Int? = null, subtitleIndex: Int? = null) =
+        play(StreamRequest(item, startPositionMs, audioIndex, subtitleIndex))
+
+    fun play(request: StreamRequest) {
         wantsPlay = true
-        begin(StreamRequest(item, startPositionMs, audioIndex, subtitleIndex))
+        begin(request)
     }
 
     fun resume() {

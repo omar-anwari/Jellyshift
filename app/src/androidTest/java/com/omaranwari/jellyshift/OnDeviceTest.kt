@@ -110,7 +110,7 @@ class OnDeviceTest {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         compose.runOnUiThread {
             playback = PlaybackCoordinator(
-                host, gateway, { item, listener -> ExoPlayerEngine(context, client, item, listener).also(players::add) }, FakeCheckpoints(),
+                host, gateway, { item, listener -> ExoPlayerEngine(context, client, item, 15_000, listener).also(players::add) }, FakeCheckpoints(),
                 { null }, { null }, {}, scope, scope,
             )
             compose.activity.lifecycle.addObserver(ParkedLifecycle(playback))

@@ -8,10 +8,13 @@ import com.omaranwari.jellyshift.catalog.HomeContent
 import com.omaranwari.jellyshift.catalog.ItemType
 import com.omaranwari.jellyshift.catalog.LibrarySort
 import com.omaranwari.jellyshift.catalog.MediaItem
+import com.omaranwari.jellyshift.core.HomeRow
+import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.asAppError
 import com.omaranwari.jellyshift.core.catching
 import com.omaranwari.jellyshift.playback.PlaybackCoordinator
 import com.omaranwari.jellyshift.playback.PlaybackPhase
+import java.util.UUID
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,7 +24,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.util.UUID
 
 sealed interface Screen {
     enum class Tab : Screen { HOME, MOVIES, SHOWS, SEARCH }
@@ -29,12 +31,7 @@ sealed interface Screen {
     data object Player : Screen
 
     /** Everything in one row of Home */
-    enum class Shelf(val title: String, val landscape: Boolean, val items: (HomeContent) -> List<MediaItem>) : Screen {
-        CONTINUE("Continue Watching", true, HomeContent::continueWatching),
-        NEXT_UP("Next Up", true, HomeContent::nextUp),
-        NEW_MOVIES("New Movies", false, HomeContent::recentMovies),
-        NEW_SHOWS("New Shows", false, HomeContent::recentShows),
-    }
+    data class Shelf(val row: HomeRow) : Screen
 }
 
 sealed interface Load<out T> {
@@ -68,6 +65,8 @@ class ParkedViewModel(
     private val catalog: CatalogRepository,
     val playback: PlaybackCoordinator,
     val session: StateFlow<SessionState>,
+    /** Changed on the phone, the screen here follows right away */
+    val settings: StateFlow<Settings>,
 ) : ViewModel() {
     private val _backStack = MutableStateFlow<List<Screen>>(listOf(Screen.Tab.HOME))
     val backStack: StateFlow<List<Screen>> = _backStack.asStateFlow()
@@ -88,6 +87,11 @@ class ParkedViewModel(
 
     /** Offered when an episode ends, never starts by itself */
     val nextEpisode: StateFlow<MediaItem?> = _nextEpisode.asStateFlow()
+
+    private val _picks = MutableStateFlow<Map<UUID, Picks>>(emptyMap())
+
+    /** What they picked for each video, on its page or while it played, kept until the app closes */
+    val picks: StateFlow<Map<UUID, Picks>> = _picks.asStateFlow()
 
     /** The last season opened for each series, so Back from an episode goes back to it */
     private val openSeasons = mutableMapOf<UUID, UUID>()
@@ -122,6 +126,7 @@ class ParkedViewModel(
         _search.value = SearchState()
         _details.value = Load.Loading
         openSeasons.clear()
+        _picks.value = emptyMap()
         if (signedIn) refreshHome()
     }
 
@@ -138,7 +143,7 @@ class ParkedViewModel(
         }
     }
 
-    fun openShelf(shelf: Screen.Shelf) = _backStack.update { it + shelf }
+    fun openShelf(row: HomeRow) = _backStack.update { it + Screen.Shelf(row) }
 
     fun openDetails(item: MediaItem) {
         _backStack.update { it + Screen.Details(item.id) }
@@ -162,11 +167,24 @@ class ParkedViewModel(
 
     fun play(item: MediaItem, fromStart: Boolean = false) {
         _nextEpisode.value = null
-        playback.play(item, if (fromStart) 0 else item.resumeMs)
+        playback.play(item.streamRequest(if (fromStart) 0 else item.resumeMs, settings.value, _picks.value[item.id]))
         // A blocked request leaves the coordinator idle, so there's nothing to show
         if (playback.state.value.isActive && _backStack.value.last() != Screen.Player) {
             _backStack.update { it + Screen.Player }
         }
+    }
+
+    fun pickAudio(item: MediaItem, index: Int) = pick(item, { it.copy(audio = index) }) { playback.selectAudio(index) }
+
+    /** Pass [com.omaranwari.jellyshift.playback.SUBTITLE_NONE] to turn subtitles off */
+    fun pickSubtitle(item: MediaItem, index: Int) = pick(item, { it.copy(subtitle = index) }) { playback.selectSubtitle(index) }
+
+    fun pickQuality(item: MediaItem, maxBitrate: Int?) = pick(item, { it.copy(maxBitrate = maxBitrate) }) { playback.selectQuality(maxBitrate) }
+
+    /** Remembers it, and also switches right away if that video is playing */
+    private fun pick(item: MediaItem, change: (Picks) -> Picks, switch: () -> Unit) {
+        _picks.update { it + (item.id to change(it[item.id] ?: Picks())) }
+        if (playback.state.value.run { isActive && this.item?.id == item.id }) switch()
     }
 
     private fun loadNextEpisode() {

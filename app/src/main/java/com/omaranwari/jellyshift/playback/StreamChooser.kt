@@ -1,14 +1,15 @@
 package com.omaranwari.jellyshift.playback
 
 import androidx.media3.common.MimeTypes
+import com.omaranwari.jellyshift.catalog.label
 import com.omaranwari.jellyshift.core.AppError
 import com.omaranwari.jellyshift.core.ServerUrl
+import java.util.UUID
 import org.jellyfin.sdk.model.api.MediaSourceInfo
 import org.jellyfin.sdk.model.api.MediaStream
 import org.jellyfin.sdk.model.api.MediaStreamProtocol
 import org.jellyfin.sdk.model.api.MediaStreamType
 import org.jellyfin.sdk.model.api.SubtitleDeliveryMethod
-import java.util.UUID
 
 /** Turns the server's playback decision into something the player can load */
 object StreamChooser {
@@ -60,11 +61,11 @@ object StreamChooser {
             method = method,
             mediaSourceId = source.id,
             playSessionId = playSessionId,
-            audioTracks = audio.map { AudioTrack(it.index, it.label(), it.language) },
+            audioTracks = audio.map { AudioTrack(it.index, it.label, it.language) },
             subtitleTracks = subtitles.map {
                 SubtitleTrack(
                     index = it.index,
-                    label = it.label(),
+                    label = it.label,
                     language = it.language,
                     simplifiedStyling = it.isStyled && it.deliveryMethod != SubtitleDeliveryMethod.ENCODE,
                     burnedIn = it.deliveryMethod == SubtitleDeliveryMethod.ENCODE,
@@ -103,9 +104,6 @@ object StreamChooser {
     }
 
     private val MediaStream.isStyled get() = codec.equals("ass", true) || codec.equals("ssa", true)
-
-    private fun MediaStream.label(): String =
-        displayTitle?.takeIf { it.isNotBlank() } ?: title ?: language ?: "Track $index"
 
     private fun mimeType(extension: String): String? = when (extension.lowercase()) {
         "srt", "subrip" -> MimeTypes.APPLICATION_SUBRIP

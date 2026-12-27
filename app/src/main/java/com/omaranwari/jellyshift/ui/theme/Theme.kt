@@ -4,14 +4,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.sp
 import com.omaranwari.jellyshift.R
+import com.omaranwari.jellyshift.core.Accent
+import com.omaranwari.jellyshift.core.TextSize
+
+/** They're all light, so dark text works on every one */
+val Accent.color: Color
+    get() = when (this) {
+        Accent.CYAN -> Color(0xFF60EDFA)
+        Accent.BLUE -> Color(0xFF8AB8FF)
+        Accent.PURPLE -> Color(0xFFC4A7FF)
+        Accent.PINK -> Color(0xFFFF9EC7)
+        Accent.ORANGE -> Color(0xFFFFB870)
+        Accent.GREEN -> Color(0xFF8CEFA8)
+    }
 
 private val Colors = darkColorScheme(
     primary = Color(0xFF60EDFA),
@@ -49,10 +66,7 @@ private val DmSans = FontFamily(
 private fun style(size: Double, line: Int, weight: FontWeight = FontWeight.Normal, spacing: Double = 0.0) =
     TextStyle(fontFamily = DmSans, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight, letterSpacing = spacing.sp)
 
-/**
- * Sizes from the design. Google suggests 24sp and up for its top car quality tier, this is smaller than that,
- * so this is the one place to raise it
- */
+/** Sizes from the design. Google suggests 24sp and up for its top car quality tier, these are smaller, even at the largest text size */
 private val ParkedTypography = Typography(
     displaySmall = style(46.0, 50, FontWeight.Bold, -1.2),
     headlineMedium = style(28.0, 34, FontWeight.SemiBold, -0.4),
@@ -79,10 +93,16 @@ private val PhoneTypography = Typography(
     labelLarge = style(17.0, 22, FontWeight.SemiBold),
 )
 
-@Composable
-fun PhoneTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = Colors, typography = PhoneTypography, content = content)
+private fun colors(accent: Accent) =
+    Colors.copy(primary = accent.color, primaryContainer = lerp(Colors.background, accent.color, 0.22f))
 
 @Composable
-fun ParkedTheme(content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = Colors, typography = ParkedTypography, content = content)
+fun PhoneTheme(accent: Accent = Accent.CYAN, content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = colors(accent), typography = PhoneTypography, content = content)
+
+@Composable
+fun ParkedTheme(accent: Accent = Accent.CYAN, textSize: TextSize = TextSize.NORMAL, content: @Composable () -> Unit) =
+    MaterialTheme(colorScheme = colors(accent), typography = ParkedTypography) {
+        val density = LocalDensity.current
+        CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale * textSize.scale), content = content)
+    }

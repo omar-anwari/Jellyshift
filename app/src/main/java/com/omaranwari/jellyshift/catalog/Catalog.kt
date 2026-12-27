@@ -35,6 +35,11 @@ data class MediaItem(
     val backdropUrl: String? = null,
     val audioStreams: List<StreamSummary> = emptyList(),
     val subtitleStreams: List<StreamSummary> = emptyList(),
+    /** The version of the file the streams belong to, only known once the full item is loaded */
+    val mediaSourceId: String? = null,
+    /** What the server plays when nobody picks anything, it already follows the user's Jellyfin settings */
+    val defaultAudio: Int? = null,
+    val defaultSubtitle: Int? = null,
 ) {
     /** Where Resume should start */
     val resumeMs: Long get() = localPositionMs ?: positionTicks.ticksToMs()
@@ -70,6 +75,7 @@ data class StreamSummary(
     val language: String?,
     val isDefault: Boolean,
     val isForced: Boolean,
+    val label: String = language ?: "Track $index",
 )
 
 data class HomeContent(

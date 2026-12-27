@@ -1,16 +1,22 @@
 package com.omaranwari.jellyshift
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.omaranwari.jellyshift.core.Accent
+import com.omaranwari.jellyshift.core.HomeRow
+import com.omaranwari.jellyshift.core.PlayerOption
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.SettingsStore
+import com.omaranwari.jellyshift.core.TextSize
 import com.omaranwari.jellyshift.playback.Checkpoint
 import com.omaranwari.jellyshift.playback.CheckpointKey
 import com.omaranwari.jellyshift.playback.DataStoreCheckpointStore
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.cancel
+import java.io.File
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
@@ -24,8 +30,6 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
-import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], application = android.app.Application::class)
@@ -74,5 +78,25 @@ class StorageTest {
         ).joinAll()
         assertEquals(Settings(null, 3_000_000, "jpn", "eng", true), store.settings.first())
         assertEquals("the installation ID is stable", store.installationId(), store.installationId())
+    }
+
+    @Test
+    fun `keeps how the car screen is set up`() = runBlocking {
+        val store = SettingsStore(dataStore())
+        assertEquals("nothing saved yet", Settings(), store.settings.first())
+        val custom = Settings(
+            rowOrder = listOf(HomeRow.NEW_SHOWS, HomeRow.CONTINUE, HomeRow.NEXT_UP, HomeRow.NEW_MOVIES),
+            hiddenRows = setOf(HomeRow.NEXT_UP),
+            hiddenOptions = setOf(PlayerOption.TITLE, PlayerOption.QUALITY),
+            skipSeconds = 30,
+            controlsSeconds = Settings.CONTROLS_STAY,
+            accent = Accent.ORANGE,
+            textSize = TextSize.LARGEST,
+            coverLabels = false,
+        )
+        store.update { custom }
+        assertEquals(custom, store.settings.first())
+        store.update { Settings() }
+        assertEquals("everything can be turned back on", Settings(), store.settings.first())
     }
 }

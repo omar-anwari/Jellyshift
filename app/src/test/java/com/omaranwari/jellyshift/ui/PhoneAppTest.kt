@@ -1,5 +1,6 @@
 package com.omaranwari.jellyshift.ui
 
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
@@ -12,16 +13,23 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import com.omaranwari.jellyshift.auth.Session
+import com.omaranwari.jellyshift.core.HomeRow
+import com.omaranwari.jellyshift.core.PlayerOption
+import com.omaranwari.jellyshift.core.ServerUrl
+import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.ui.phone.PhoneApp
+import java.util.UUID
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -88,6 +96,35 @@ class PhoneAppTest {
         compose.onNodeWithText("Continue to sign in").performScrollTo().performClick()
         compose.onNodeWithText("Jellyshift needs a secure address that starts with https://.").assertExists()
         compose.onNodeWithTag("username").assertDoesNotExist()
+    }
+
+    @Test
+    fun `sets up the car screen`() {
+        val session = Session(ServerUrl.parseOrNull("https://host")!!, "server", "Test server", UUID(0, 1), "tester", "token")
+        val viewModel = signInViewModel(gateway, folder.root, session)
+        compose.setContent { PhoneApp(viewModel) }
+        // Saving finishes on another thread, and the result only gets here once the main one runs
+        fun waitFor(check: (Settings) -> Boolean) = compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            check(viewModel.settings.value)
+        }
+        fun open(row: String) = compose.onNodeWithText(row).performScrollTo().performClick()
+        open("Home rows")
+        compose.onNodeWithContentDescription("Move Next Up up").performClick()
+        waitFor { it.rowOrder.first() == HomeRow.NEXT_UP }
+        compose.onNodeWithContentDescription("Show New Movies").performClick()
+        waitFor { it.hiddenRows == setOf(HomeRow.NEW_MOVIES) }
+        compose.onNodeWithContentDescription("Back").performClick()
+        open("Video controls")
+        open("Quality")
+        waitFor { it.hiddenOptions == setOf(PlayerOption.QUALITY) }
+        open("Skip length")
+        open("30 seconds")
+        open("Save")
+        waitFor { it.skipSeconds == 30 }
+        open("Back to defaults")
+        waitFor { it.hiddenOptions.isEmpty() && it.skipSeconds == 10 }
+        assertEquals("the rows are a separate page", HomeRow.NEXT_UP, viewModel.settings.value.rowOrder.first())
     }
 
     /** What's drawn in the field, so dots and not the real text */

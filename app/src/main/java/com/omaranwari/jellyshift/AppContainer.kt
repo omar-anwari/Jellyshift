@@ -14,6 +14,7 @@ import com.omaranwari.jellyshift.catalog.JellyfinCatalogRepository
 import com.omaranwari.jellyshift.catalog.ReconcilingCatalogRepository
 import com.omaranwari.jellyshift.core.JellyfinClients
 import com.omaranwari.jellyshift.core.NetworkStatus
+import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.SettingsStore
 import com.omaranwari.jellyshift.host.HostIntegration
 import com.omaranwari.jellyshift.playback.CheckpointKey
@@ -25,7 +26,10 @@ import com.omaranwari.jellyshift.playback.PlaybackCoordinator
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jellyfin.sdk.model.ClientInfo
@@ -40,6 +44,8 @@ class AppContainer(private val context: Context) {
         PreferenceDataStoreFactory.create { context.preferencesDataStoreFile(name) }
 
     val settings = SettingsStore(dataStore("settings"))
+    /** For things that can't wait for the file to be read */
+    val currentSettings: StateFlow<Settings> = settings.settings.stateIn(appScope, SharingStarted.Eagerly, Settings())
     private val checkpoints = DataStoreCheckpointStore(dataStore("checkpoints"))
 
     @Volatile
@@ -83,7 +89,7 @@ class AppContainer(private val context: Context) {
     val playback: PlaybackCoordinator = PlaybackCoordinator(
         host = hostAccess,
         gateway = JellyfinPlaybackGateway(clients, sessions, { settings.settings.first() }, { decoders }),
-        engineFactory = { item, listener -> ExoPlayerEngine(context, mediaClient, item, listener) },
+        engineFactory = { item, listener -> ExoPlayerEngine(context, mediaClient, item, currentSettings.value.skipMs, listener) },
         checkpoints = checkpoints,
         checkpointKey = { itemId -> sessions.currentSession?.let { CheckpointKey(it.serverId, it.userId, itemId) } },
         bitrateCap = {
