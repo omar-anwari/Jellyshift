@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import com.omaranwari.jellyshift.BuildConfig
 import com.omaranwari.jellyshift.auth.Session
 import com.omaranwari.jellyshift.core.HomeRow
 import com.omaranwari.jellyshift.core.PlayerOption
@@ -156,7 +157,8 @@ class PhoneAppTest {
             compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
         }
         waitFor("Get version 0.2.0")
-        compose.onNodeWithText("Jellyshift v0.1.0", substring = true).performScrollTo().assertIsDisplayed()
+        // Releases get built with their own number, so it can't be written in here
+        compose.onNodeWithText("Jellyshift v${Version.parseOrNull(BuildConfig.VERSION_NAME)}", substring = true).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText("Get version 0.2.0").performScrollTo().performClick()
         assertEquals("https://github.com/omar-anwari/Jellyshift/releases/tag/v0.2.0", shadowOf(compose.activity).nextStartedActivity.dataString)
         compose.onNodeWithText("Versions to check for").performScrollTo().performClick()
