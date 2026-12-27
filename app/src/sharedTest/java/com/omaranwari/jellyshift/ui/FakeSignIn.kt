@@ -10,6 +10,8 @@ import com.omaranwari.jellyshift.auth.SessionStore
 import com.omaranwari.jellyshift.core.AppError
 import com.omaranwari.jellyshift.core.ServerUrl
 import com.omaranwari.jellyshift.core.SettingsStore
+import com.omaranwari.jellyshift.core.UpdateChannel
+import com.omaranwari.jellyshift.core.UpdateStatus
 import com.omaranwari.jellyshift.ui.phone.PhoneViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +36,12 @@ class FakeAuthGateway : AuthGateway {
 }
 
 /** Signed out unless there's a [session] */
-fun signInViewModel(gateway: AuthGateway, folder: File, session: Session? = null): PhoneViewModel {
+fun signInViewModel(
+    gateway: AuthGateway,
+    folder: File,
+    session: Session? = null,
+    findUpdate: suspend (UpdateChannel) -> UpdateStatus = { UpdateStatus.UpToDate },
+): PhoneViewModel {
     val store = object : SessionStore {
         override suspend fun load(): Session? = session
         override suspend fun save(session: Session) = Unit
@@ -43,5 +50,5 @@ fun signInViewModel(gateway: AuthGateway, folder: File, session: Session? = null
     val sessions = SessionManager(store, gateway, CoroutineScope(Dispatchers.Main)) { _, _ -> }
     runBlocking { sessions.restore() }
     val settings = SettingsStore(PreferenceDataStoreFactory.create { File(folder, "settings.preferences_pb") })
-    return PhoneViewModel(sessions, gateway, settings)
+    return PhoneViewModel(sessions, gateway, settings, findUpdate)
 }

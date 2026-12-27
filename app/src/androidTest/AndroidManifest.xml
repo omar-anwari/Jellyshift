@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Says the phone is connected to Android Auto, only exists while the test app is installed -->
+        <provider
+            android:name="com.omaranwari.jellyshift.FakeAndroidAuto"
+            android:authorities="androidx.car.app.connection"
+            android:exported="true" />
+    </application>
+</manifest>

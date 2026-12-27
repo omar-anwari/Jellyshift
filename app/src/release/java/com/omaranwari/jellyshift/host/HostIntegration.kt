@@ -1,6 +1,6 @@
 package com.omaranwari.jellyshift.host
 
-/** Release builds never allow playback until there's an official way to do projected video */
+/** Release builds only ever listen to the real car */
 object HostIntegration {
-    fun createMonitor(): HostAccessMonitor = UnsupportedHostAccessMonitor()
+    fun createMonitor(car: HostAccessMonitor): HostAccessMonitor = car
 }

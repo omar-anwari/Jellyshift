@@ -111,7 +111,7 @@ class ParkedAppTest {
     }
     private lateinit var playback: PlaybackCoordinator
 
-    private fun show() {
+    private fun show(permissionMissing: Boolean = false) {
         val scope = CoroutineScope(Dispatchers.Main.immediate)
         playback = PlaybackCoordinator(
             host, gateway, { _, listener -> FakeEngine(listener).also(engines::add) }, FakeCheckpoints(), { null }, { null }, {}, scope, scope,
@@ -119,7 +119,7 @@ class ParkedAppTest {
         val viewModel = ParkedViewModel(catalog, playback, session, settings)
         compose.runOnUiThread { playback.onActivityActiveChanged(true) }
         compose.setContent {
-            ParkedApp(viewModel, host) { modifier ->
+            ParkedApp(viewModel, host, permissionMissing) { modifier ->
                 // Stands in for the SurfaceView
                 DisposableEffect(Unit) {
                     playback.onSurfaceAvailable()
@@ -212,6 +212,14 @@ class ParkedAppTest {
         compose.runOnIdle { gateway.offline = false }
         compose.onNodeWithText("Retry").performClick()
         compose.runOnIdle { assertEquals(PlaybackPhase.BUFFERING, playback.state.value.phase) }
+    }
+
+    @Test
+    fun `sends them to the phone when a permission is missing`() {
+        show(permissionMissing = true)
+        compose.onNodeWithText("open Jellyshift there and allow it", substring = true).assertIsDisplayed()
+        compose.onNodeWithText("Continue anyway").performClick()
+        compose.onNodeWithText("Continue Watching").assertIsDisplayed()
     }
 
     @Test

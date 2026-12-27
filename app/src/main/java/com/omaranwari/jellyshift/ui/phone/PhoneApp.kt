@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldLabelPosition
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -84,26 +86,37 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.omaranwari.jellyshift.BuildConfig
 import com.omaranwari.jellyshift.R
 import com.omaranwari.jellyshift.auth.ServerInfo
 import com.omaranwari.jellyshift.auth.Session
 import com.omaranwari.jellyshift.auth.SessionState
 import com.omaranwari.jellyshift.core.Accent
+import com.omaranwari.jellyshift.core.Picture
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.TextSize
+import com.omaranwari.jellyshift.core.UpdateChannel
+import com.omaranwari.jellyshift.core.UpdateStatus
+import com.omaranwari.jellyshift.core.Version
 import com.omaranwari.jellyshift.ui.Languages
 import com.omaranwari.jellyshift.ui.Logo
 import com.omaranwari.jellyshift.ui.QualityOptions
 import com.omaranwari.jellyshift.ui.theme.color
 
 @Composable
-fun PhoneApp(viewModel: PhoneViewModel) {
+fun PhoneApp(
+    viewModel: PhoneViewModel,
+    /** Set when Android is blocking the server they're signed in to, calling it asks for permission */
+    onAllowNetwork: (() -> Unit)? = null,
+    /** Runs before connecting to an address, in case it needs a permission first */
+    beforeConnect: (address: String, connect: () -> Unit) -> Unit = { _, connect -> connect() },
+) {
     val session by viewModel.session.collectAsStateWithLifecycle()
     Surface(Modifier.fillMaxSize()) {
         when (val state = session) {
             SessionState.Loading -> Box(Modifier.fillMaxSize(), Alignment.Center) { CircularProgressIndicator() }
-            is SessionState.SignedOut -> SignedOut(viewModel, state.expired)
-            is SessionState.SignedIn -> SignedIn(viewModel, state.session)
+            is SessionState.SignedOut -> SignedOut(viewModel, state.expired, beforeConnect)
+            is SessionState.SignedIn -> SignedIn(viewModel, state.session, onAllowNetwork)
         }
     }
 }
@@ -215,7 +228,7 @@ private fun FieldIcon(@DrawableRes icon: Int) = Icon(painterResource(icon), null
 private enum class Start { WELCOME, HOW_IT_WORKS, CONNECT }
 
 @Composable
-private fun SignedOut(viewModel: PhoneViewModel, expired: Boolean) {
+private fun SignedOut(viewModel: PhoneViewModel, expired: Boolean, beforeConnect: (String, () -> Unit) -> Unit) {
     val state by viewModel.signIn.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(if (expired) Start.CONNECT else Start.WELCOME) }
     val address = rememberTextFieldState()
@@ -224,7 +237,7 @@ private fun SignedOut(viewModel: PhoneViewModel, expired: Boolean) {
         state.confirmed && server != null -> Credentials(state, server, viewModel)
         page == Start.WELCOME -> Welcome(onConnect = { page = Start.CONNECT }, onHelp = { page = Start.HOW_IT_WORKS })
         page == Start.HOW_IT_WORKS -> HowItWorks({ page = Start.WELCOME }, { page = Start.CONNECT })
-        else -> Connect(state, address, expired, viewModel::checkServer) { page = Start.WELCOME }
+        else -> Connect(state, address, expired, { typed, proceed -> beforeConnect(typed) { viewModel.checkServer(typed, proceed) } }) { page = Start.WELCOME }
     }
 }
 
@@ -262,7 +275,10 @@ private fun Welcome(onConnect: () -> Unit, onHelp: () -> Unit) {
                 }
             }
             Spacer(Modifier.weight(1f))
-            Box(Modifier.padding(horizontal = 24.dp, vertical = 28.dp)) { Footnote(R.drawable.ic_parked, "Video and audio stop when you leave Park.") }
+            Column(Modifier.padding(horizontal = 24.dp, vertical = 28.dp), Arrangement.spacedBy(12.dp), Alignment.CenterHorizontally) {
+                Footnote(R.drawable.ic_parked, "Video and audio stop when you leave Park.")
+                AppVersion()
+            }
         }
     }
 }
@@ -290,7 +306,7 @@ private fun Step(@DrawableRes icon: Int, title: String, text: String) {
 
 @Composable
 private fun AndroidAutoNotice() = Muted(
-    "Jellyshift can't play on your car display yet. Google hasn't opened Android Auto video to apps like this one. When it does, video will only play while you're parked.",
+    "While you're parked, open Jellyshift from the app list on your car's display. If it isn't there, turn on Unknown sources in Android Auto's developer settings. Not every car can open it.",
     Modifier.padding(vertical = 18.dp),
     small = true,
 )
@@ -436,15 +452,15 @@ private fun Credentials(state: SignInState, server: ServerInfo, viewModel: Phone
 
 // region Signed in
 
-private enum class SettingsPage { MAIN, AUDIO, SUBTITLES, QUALITY, CELLULAR, ROWS, CONTROLS, SKIP, HIDE, COLOR, TEXT_SIZE }
+private enum class SettingsPage { MAIN, AUDIO, SUBTITLES, QUALITY, CELLULAR, ROWS, CONTROLS, SKIP, HIDE, PICTURE, COLOR, TEXT_SIZE, UPDATES }
 
 @Composable
-private fun SignedIn(viewModel: PhoneViewModel, session: Session) {
+private fun SignedIn(viewModel: PhoneViewModel, session: Session, onAllowNetwork: (() -> Unit)?) {
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     var page by rememberSaveable { mutableStateOf(SettingsPage.MAIN) }
     val back = { page = SettingsPage.MAIN }
     when (page) {
-        SettingsPage.MAIN -> SettingsMain(viewModel, session, settings) { page = it }
+        SettingsPage.MAIN -> SettingsMain(viewModel, session, settings, onAllowNetwork) { page = it }
         SettingsPage.AUDIO -> ChoicePage(
             "Audio language",
             "Jellyshift picks this language when a video has it. You can still change it while watching.",
@@ -467,7 +483,8 @@ private fun SignedIn(viewModel: PhoneViewModel, session: Session) {
         ) { value -> viewModel.updateSettings { it.copy(cellularMaxBitrate = value) } }
         SettingsPage.ROWS -> HomeRowsPage(settings, back, viewModel::updateSettings)
         SettingsPage.CONTROLS -> VideoControlsPage(
-            settings, back, onSkip = { page = SettingsPage.SKIP }, onHide = { page = SettingsPage.HIDE }, viewModel::updateSettings,
+            settings, back, onSkip = { page = SettingsPage.SKIP }, onHide = { page = SettingsPage.HIDE }, onPicture = { page = SettingsPage.PICTURE },
+            viewModel::updateSettings,
         )
         SettingsPage.SKIP -> ChoicePage(
             "Skip length",
@@ -479,6 +496,11 @@ private fun SignedIn(viewModel: PhoneViewModel, session: Session) {
             "How long the buttons stay on top of a playing video. Tap the video to bring them back.",
             null, HideTimes, settings.controlsSeconds, { page = SettingsPage.CONTROLS }, ::secondsLabel,
         ) { value -> viewModel.updateSettings { it.copy(controlsSeconds = value) } }
+        SettingsPage.PICTURE -> ChoicePage(
+            "Picture",
+            "What to do when the video and your car's screen aren't the same shape. The whole picture leaves black bars, stretching makes people look too wide or too tall.",
+            null, Picture.entries.map { it to it.label }, settings.picture, { page = SettingsPage.CONTROLS },
+        ) { value -> viewModel.updateSettings { it.copy(picture = value) } }
         SettingsPage.COLOR -> ChoicePage(
             "Color",
             "Used for buttons, progress and anything that's selected, on the car and in this app.",
@@ -490,17 +512,32 @@ private fun SignedIn(viewModel: PhoneViewModel, session: Session) {
             "Only changes the car screen. This app follows your phone's own text size.",
             null, TextSize.entries.map { it to it.label }, settings.textSize, back,
         ) { value -> viewModel.updateSettings { it.copy(textSize = value) } }
+        SettingsPage.UPDATES -> ChoicePage(
+            "Versions to check for",
+            "Pre-releases come out sooner, but they haven't been tested as much.",
+            null, UpdateChannel.entries.map { it to it.label }, settings.updateChannel, back,
+        ) { value -> viewModel.setUpdateChannel(value) }
     }
 }
 
 @Composable
-private fun SettingsMain(viewModel: PhoneViewModel, session: Session, settings: Settings, onOpen: (SettingsPage) -> Unit) {
+private fun SettingsMain(viewModel: PhoneViewModel, session: Session, settings: Settings, onAllowNetwork: (() -> Unit)?, onOpen: (SettingsPage) -> Unit) {
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     Page(
         "Settings",
-        bottom = { Footnote(R.drawable.ic_parked, "Playback is only available on a compatible car display while parked.") },
+        bottom = {
+            Footnote(R.drawable.ic_parked, "Playback is only available on a compatible car display while parked.")
+            AppVersion(Modifier.align(Alignment.CenterHorizontally))
+        },
     ) {
         AccountCard(session)
+        if (onAllowNetwork != null) {
+            Group(Modifier.padding(vertical = 18.dp)) {
+                Text("Can't reach your server", style = MaterialTheme.typography.titleMedium)
+                Muted("Android needs your permission before Jellyshift can use devices on your home network.", Modifier.padding(top = 4.dp, bottom = 14.dp), small = true)
+                PillButton("Allow", R.drawable.ic_server, onAllowNetwork)
+            }
+        }
         Section("Playback") {
             SettingRow(R.drawable.ic_audio, "Audio language", Languages.audio.nameOf(settings.audioLanguage), true) { onOpen(SettingsPage.AUDIO) }
             HorizontalDivider()
@@ -547,8 +584,43 @@ private fun SettingsMain(viewModel: PhoneViewModel, session: Session, settings: 
             SettingRow(R.drawable.ic_sign_out, "Sign out", null, false, onClick = viewModel::signOut)
         }
         Section("Android Auto") { AndroidAutoNotice() }
+        Section("Updates") { Updates(viewModel, settings.updateChannel) { onOpen(SettingsPage.UPDATES) } }
     }
 }
+
+@Composable
+private fun ColumnScope.Updates(viewModel: PhoneViewModel, channel: UpdateChannel, onChannel: () -> Unit) {
+    val status by viewModel.update.collectAsStateWithLifecycle()
+    val browser = LocalUriHandler.current
+    LaunchedEffect(Unit) { viewModel.checkForUpdateOnce() }
+    val update = status
+    if (update is UpdateStatus.Available) {
+        val kind = if (update.prerelease) "Pre-release" else "Release"
+        SettingRow(R.drawable.ic_update, "Get version ${update.version}", "$kind, opens the download page on GitHub", true, MaterialTheme.colorScheme.tertiary) {
+            // Phones without a browser throw here
+            runCatching { browser.openUri(update.page) }
+        }
+        HorizontalDivider()
+    }
+    val detail = when (update) {
+        UpdateStatus.Idle -> null
+        UpdateStatus.Checking -> "Checking…"
+        UpdateStatus.UpToDate -> "You have the newest version"
+        UpdateStatus.NothingYet -> if (channel == UpdateChannel.RELEASE) "No full releases yet, you can switch to pre-releases below" else "Nothing's out yet"
+        is UpdateStatus.Available -> "You have ${Installed ?: "an older version"}"
+        is UpdateStatus.Failed -> update.message
+    }
+    val color = if (update is UpdateStatus.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+    SettingRow(R.drawable.ic_forward, "Check for updates", detail, false, color, viewModel::checkForUpdate)
+    HorizontalDivider()
+    SettingRow(R.drawable.ic_label, "Versions to check for", channel.label, true, onClick = onChannel)
+}
+
+private val Installed = Version.parseOrNull(BuildConfig.VERSION_NAME)
+
+@Composable
+private fun AppVersion(modifier: Modifier = Modifier) =
+    Muted("Jellyshift v${Installed ?: BuildConfig.VERSION_NAME}" + if (BuildConfig.DEBUG) " (test build)" else "", modifier, small = true)
 
 @Composable
 private fun AccountCard(session: Session) {

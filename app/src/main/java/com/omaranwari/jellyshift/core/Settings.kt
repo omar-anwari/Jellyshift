@@ -38,6 +38,11 @@ enum class TextSize(val label: String, val scale: Float) {
     NORMAL("Normal", 1f), LARGE("Large", 1.15f), LARGEST("Largest", 1.3f)
 }
 
+/** What happens when the video and the car's screen aren't the same shape */
+enum class Picture(val label: String) {
+    WHOLE("Whole picture"), CROP("Fill and cut the edges"), STRETCH("Stretch to fill")
+}
+
 /** Normal preferences. Languages are ISO 639-2 codes, null follows the Jellyfin user's own settings */
 data class Settings(
     val maxBitrate: Int? = null,
@@ -56,6 +61,9 @@ data class Settings(
     val textSize: TextSize = TextSize.NORMAL,
     /** Time left and unwatched counts on top of the covers */
     val coverLabels: Boolean = true,
+    val picture: Picture = Picture.WHOLE,
+    /** Pre-releases count by default, that's all we've put out so far */
+    val updateChannel: UpdateChannel = UpdateChannel.PRERELEASE,
 ) {
     val homeRows: List<HomeRow> get() = rowOrder.filter { it !in hiddenRows }
     val skipMs: Long get() = skipSeconds * 1_000L
@@ -89,6 +97,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
             it[ACCENT] = next.accent.name
             it[TEXT_SIZE] = next.textSize.name
             it[COVER_LABELS] = next.coverLabels
+            it[PICTURE] = next.picture.name
+            it[UPDATES] = next.updateChannel.name
         }
     }
 
@@ -113,6 +123,8 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         accent = this[ACCENT].toEnums<Accent>().firstOrNull() ?: Accent.CYAN,
         textSize = this[TEXT_SIZE].toEnums<TextSize>().firstOrNull() ?: TextSize.NORMAL,
         coverLabels = this[COVER_LABELS] ?: true,
+        picture = this[PICTURE].toEnums<Picture>().firstOrNull() ?: Picture.WHOLE,
+        updateChannel = this[UPDATES].toEnums<UpdateChannel>().firstOrNull() ?: UpdateChannel.PRERELEASE,
     )
 
     private fun Collection<Enum<*>>.names() = joinToString(",") { it.name }
@@ -139,6 +151,9 @@ class SettingsStore(private val dataStore: DataStore<Preferences>) {
         val CONTROLS = intPreferencesKey("controls_seconds")
         val ACCENT = stringPreferencesKey("accent")
         val TEXT_SIZE = stringPreferencesKey("text_size")
+        // Not "picture", the first test build saved stretch there without anyone picking it
+        val PICTURE = stringPreferencesKey("picture_fit")
         val COVER_LABELS = booleanPreferencesKey("cover_labels")
+        val UPDATES = stringPreferencesKey("update_channel")
     }
 }

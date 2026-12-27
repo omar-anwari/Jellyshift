@@ -19,7 +19,7 @@ sealed interface HostAccess {
  * The only source of truth for parked permission.
  *
  * Implementations have to call listeners synchronously on the main thread, so shutdown never waits for a
- * dispatcher. Never guess Park from speed, GPS, Bluetooth, display IDs or user input
+ * dispatcher. Never guess Park from speed, GPS, Bluetooth or user input
  */
 interface HostAccessMonitor {
     val current: HostAccess
@@ -31,18 +31,4 @@ interface HostAccessMonitor {
     fun interface Listener {
         fun onHostAccessChanged(access: HostAccess)
     }
-}
-
-/**
- * Used in production until Google documents a way to do projected video on Android Auto,
- * see docs/android-auto.md. It never allows playback
- */
-class UnsupportedHostAccessMonitor : HostAccessMonitor {
-    override val current: HostAccess = HostAccess.Unknown(
-        "Google has not published a way for third-party video apps to run on Android Auto yet.",
-    )
-
-    override fun addListener(listener: HostAccessMonitor.Listener) = Unit
-
-    override fun removeListener(listener: HostAccessMonitor.Listener) = Unit
 }

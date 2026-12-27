@@ -3,8 +3,8 @@
 A Jellyfin client for watching movies and shows on an Android Auto display, only while parked. There is no music side
 and no driving mode.
 
-**It can't play on a car display yet.** Google hasn't opened Android Auto to third-party video apps; see
-[docs/android-auto.md](docs/android-auto.md). Until then, the debug build has a preview with a simulated car.
+**It plays in the Desktop Head Unit, but hasn't been tested in a real car yet.** Android Auto only opens games as parked
+apps for now, so Jellyshift says it's one to get on the car's screen. See [docs/android-auto.md](docs/android-auto.md).
 
 ## Requirements
 
@@ -37,6 +37,10 @@ The debug APK is at `app\build\outputs\apk\debug\app-debug.apk`.
    `https://media.example.com/jellyfin`). Use a password or Quick Connect.
 2. Open **Jellyshift preview** (debug builds only), choose **Parked**, and pick something to watch.
 3. Choose **Driving** or **Disconnected** to see playback stop.
+
+The version is at the bottom of the phone app, and **Updates** in its settings looks for a newer one on this repo's releases.
+**Versions to check for** picks between full releases and pre-releases. It asks GitHub once per app start or when you tap it,
+sends nothing about you or your server, and only links to the download page.
 
 ## How it stays parked-only
 
@@ -86,5 +90,5 @@ Do these with the car stationary.
 6. Lock the phone or switch apps while playing. Playback should stop and stay stopped when you return.
 7. With Bluetooth headphones, pause and resume using their buttons. Press **Driving**, then play on the headphones.
    Nothing should start, even after you press **Parked** again.
-8. In the car: Jellyshift should **not** appear in Android Auto's launcher. That's correct until Google opens video.
-   Note the Android Auto version (phone settings) and head unit software version for the early access form.
+8. Test it with the Desktop Head Unit before the car, the steps are in `docs/android-auto.md`. Shifting out of Park has to
+   stop the picture and sound right away.

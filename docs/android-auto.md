@@ -1,7 +1,9 @@
 # Android Auto support
 
-Checked on 27 December 2026. **Jellyshift can't play on a car display yet.** Release builds never permit
-playback, on purpose, until Google opens a documented route for video apps on Android Auto.
+Checked on 27 December 2026. **Google hasn't opened Android Auto to video apps.** Jellyshift gets on the
+car's screen by saying it's a game, and it plays in the Desktop Head Unit in all three setups below
+(Android Auto 18.3, Android 17). `restrict all` hid the app and stopped the sound right away, and it stayed stopped until
+Play was pressed again. It hasn't been tested in a real car.
 
 ## What Google's pages say
 
@@ -25,18 +27,35 @@ Android 17 on the phone doesn't settle any of these.
 
 ## What the app does
 
-- `UnsupportedHostAccessMonitor` is the only host in release builds. It always answers "unknown", which blocks playback.
-- The manifest has no `CAR_LAUNCHER` activity and doesn't claim to be a game.
+- `CarScreenActivity` has the `CAR_LAUNCHER` entry and runs on the car's own display. It isn't screen mirroring.
+- The manifest says `appCategory="game"` because that's the only parked category Android Auto opens. It isn't true, so
+  **don't submit this to Google Play**. Change it back to `video` once Google opens that category.
+- `AndroidAutoHost` allows playback only while the car screen is open, it's on a display other than the phone's, and
+  `CarConnection` says the phone is projecting. That's the check in Google's
+  [guide](https://developer.android.com/training/cars/parked/auto), which also warns that it isn't always accurate, for
+  example when some other display is connected too.
+- Android Auto has no signal for Park that an app can read. We rely on it opening parked apps only while parked and
+  hiding them when the car moves. Losing the screen, the display or the connection stops the player right away, and only
+  pressing Play starts it again.
 - `MediaControls` provides the media session. It exists only while a video is open, and its buttons go through
   `PlaybackCoordinator`, so they can't start video outside Park or bring it back afterwards.
+- Android 17 needs a permission to reach a server on the home network. The phone asks for it, the car only says to go do that.
 - The simulated car is in `app/src/debug` and isn't compiled into release builds.
 
-## Next step
+## Test it with the Desktop Head Unit
 
-1. Use the "early access partner" link on the [video page](https://developer.android.com/training/cars/parked/video).
-2. If accepted, follow the instructions that come with it. In the code, that means a new `HostAccessMonitor` in
-   `app/src/release/.../HostIntegration.kt`, a parked activity that shows `ParkedApp`, and the documented manifest entries.
-   The coordinator, the screens and their tests don't need to change.
-3. Test with the Desktop Head Unit before the car. The [guide](https://developer.android.com/training/cars/testing/dhu)
-   lists `restrict all` to simulate driving, `restrict none` to lift it, and `gear 100` / `gear 101` for Drive / Park.
-   It's installed at `E:\Android\Sdk\extras\google\auto\desktop-head-unit.exe`.
+Needs a phone with Android 15 or newer and the full Android Auto app, the emulator only has a placeholder.
+
+1. Install Jellyshift and sign in.
+2. In the phone's Android Auto settings, tap the version until developer mode turns on. In its developer settings turn on
+   **Unknown sources**, then pick **Start head unit server** from the menu.
+3. Connect the phone with USB debugging on, then run this from the project folder. Swap `small` for `wide` or `portrait`:
+
+   ```powershell
+   .\docs\dhu\start.ps1 small
+   ```
+
+   The wide and portrait ones need version 2.1 of the head unit, it's still in the SDK's beta channel.
+4. Open Jellyshift there and play something. Then type `restrict all` in the head unit's console to act like the car is
+   driving. **Picture and sound have to stop right away and stay stopped** after `restrict none`. If they don't, don't use
+   it in a car.

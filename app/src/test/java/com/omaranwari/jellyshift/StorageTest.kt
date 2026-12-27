@@ -3,9 +3,11 @@ package com.omaranwari.jellyshift
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.omaranwari.jellyshift.core.Accent
 import com.omaranwari.jellyshift.core.HomeRow
+import com.omaranwari.jellyshift.core.Picture
 import com.omaranwari.jellyshift.core.PlayerOption
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.SettingsStore
+import com.omaranwari.jellyshift.core.UpdateChannel
 import com.omaranwari.jellyshift.core.TextSize
 import com.omaranwari.jellyshift.playback.Checkpoint
 import com.omaranwari.jellyshift.playback.CheckpointKey
@@ -84,6 +86,7 @@ class StorageTest {
     fun `keeps how the car screen is set up`() = runBlocking {
         val store = SettingsStore(dataStore())
         assertEquals("nothing saved yet", Settings(), store.settings.first())
+        assertEquals("nothing gets stretched unless you pick it", Picture.WHOLE, store.settings.first().picture)
         val custom = Settings(
             rowOrder = listOf(HomeRow.NEW_SHOWS, HomeRow.CONTINUE, HomeRow.NEXT_UP, HomeRow.NEW_MOVIES),
             hiddenRows = setOf(HomeRow.NEXT_UP),
@@ -93,6 +96,8 @@ class StorageTest {
             accent = Accent.ORANGE,
             textSize = TextSize.LARGEST,
             coverLabels = false,
+            picture = Picture.CROP,
+            updateChannel = UpdateChannel.RELEASE,
         )
         store.update { custom }
         assertEquals(custom, store.settings.first())

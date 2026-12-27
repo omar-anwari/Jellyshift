@@ -79,8 +79,8 @@ jobs:
           previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_REF_NAME^" 2>/dev/null || true)"
           {
             echo "> [!NOTE]"
-            echo "> Video doesn't play in the car yet, Google hasn't opened Android Auto video to apps like this one."
-            echo "> For now you can sign in and set up the car screen. Needs Android 15 or newer."
+            echo "> Plays on the car's screen through Android Auto, only while parked. Needs Android 15 or newer."
+            echo "> If it isn't in the car's app list, turn on Unknown sources in Android Auto's developer settings. Not every car can open it."
             echo
             echo "## Changes"
             echo

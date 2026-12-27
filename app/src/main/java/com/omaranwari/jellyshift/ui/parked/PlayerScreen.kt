@@ -45,6 +45,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -67,6 +68,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import com.omaranwari.jellyshift.R
+import com.omaranwari.jellyshift.core.Picture
 import com.omaranwari.jellyshift.core.PlayerOption
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.playback.ExoPlayerEngine
@@ -76,17 +78,20 @@ import com.omaranwari.jellyshift.playback.PlaybackState
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 
+/** How the video fits the screen, picked on the phone */
+val LocalPicture = staticCompositionLocalOf { Picture.WHOLE }
+
 /** Shows the coordinator's current player and tells the coordinator when the surface comes and goes */
 @OptIn(UnstableApi::class)
 @Composable
 fun VideoSurface(playback: PlaybackCoordinator, modifier: Modifier = Modifier) {
     val engine by playback.engine.collectAsStateWithLifecycle()
     val state by playback.state.collectAsStateWithLifecycle()
+    val picture = LocalPicture.current
     AndroidView(
         factory = { context ->
             PlayerView(context).apply {
                 useController = false
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                 setShutterBackgroundColor(android.graphics.Color.BLACK)
                 (videoSurfaceView as SurfaceView).holder.addCallback(
                     object : SurfaceHolder.Callback {
@@ -99,6 +104,11 @@ fun VideoSurface(playback: PlaybackCoordinator, modifier: Modifier = Modifier) {
         },
         modifier = modifier,
         update = { view ->
+            view.resizeMode = when (picture) {
+                Picture.STRETCH -> AspectRatioFrameLayout.RESIZE_MODE_FILL
+                Picture.WHOLE -> AspectRatioFrameLayout.RESIZE_MODE_FIT
+                Picture.CROP -> AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+            }
             view.player = (engine as? ExoPlayerEngine)?.player
             view.keepScreenOn = state.phase == PlaybackPhase.PLAYING || state.phase == PlaybackPhase.BUFFERING
         },

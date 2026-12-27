@@ -13,9 +13,13 @@ import com.omaranwari.jellyshift.auth.SessionManager
 import com.omaranwari.jellyshift.catalog.JellyfinCatalogRepository
 import com.omaranwari.jellyshift.catalog.ReconcilingCatalogRepository
 import com.omaranwari.jellyshift.core.JellyfinClients
+import com.omaranwari.jellyshift.core.LocalNetworkAccess
 import com.omaranwari.jellyshift.core.NetworkStatus
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.SettingsStore
+import com.omaranwari.jellyshift.core.UpdateChecker
+import com.omaranwari.jellyshift.core.Version
+import com.omaranwari.jellyshift.host.AndroidAutoHost
 import com.omaranwari.jellyshift.host.HostIntegration
 import com.omaranwari.jellyshift.playback.CheckpointKey
 import com.omaranwari.jellyshift.playback.DataStoreCheckpointStore
@@ -56,6 +60,7 @@ class AppContainer(private val context: Context) {
     private val baseClient = JellyfinClients.baseHttpClient()
     private val clients = JellyfinClients(baseClient, clientInfo) { DeviceInfo(installationId, deviceName) }
     val authGateway = JellyfinAuthGateway(clients)
+    val updates = UpdateChecker(baseClient, checkNotNull(Version.parseOrNull(BuildConfig.VERSION_NAME)))
 
     val sessions: SessionManager = SessionManager(
         store = EncryptedSessionStore(dataStore("session"), KeystoreCipher()),
@@ -82,12 +87,14 @@ class AppContainer(private val context: Context) {
         sessions.currentSession?.let { checkpoints.snapshot(it.serverId, it.userId) }.orEmpty()
     }
 
-    val hostAccess = HostIntegration.createMonitor()
+    /** The real car, [CarScreenActivity] tells it which display it's on */
+    val carHost = AndroidAutoHost(context)
+    val localNetwork = LocalNetworkAccess(context, appScope) { sessions.currentSession?.serverUrl?.url?.host }
     private val network = NetworkStatus(context)
     private val decoders by lazy { DecoderSupport.detect() }
 
     val playback: PlaybackCoordinator = PlaybackCoordinator(
-        host = hostAccess,
+        host = HostIntegration.createMonitor(carHost),
         gateway = JellyfinPlaybackGateway(clients, sessions, { settings.settings.first() }, { decoders }),
         engineFactory = { item, listener -> ExoPlayerEngine(context, mediaClient, item, currentSettings.value.skipMs, listener) },
         checkpoints = checkpoints,

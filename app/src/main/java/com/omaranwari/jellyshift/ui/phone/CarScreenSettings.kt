@@ -100,14 +100,20 @@ internal fun VideoControlsPage(
     onBack: () -> Unit,
     onSkip: () -> Unit,
     onHide: () -> Unit,
+    onPicture: () -> Unit,
     onUpdate: ((Settings) -> Settings) -> Unit,
 ) {
     val isDefault = settings.hiddenOptions.isEmpty() && settings.skipSeconds == Defaults.skipSeconds &&
-        settings.controlsSeconds == Defaults.controlsSeconds
+        settings.controlsSeconds == Defaults.controlsSeconds && settings.picture == Defaults.picture
     Page("Video controls", onBack, bottom = {
         ResetButton(!isDefault) {
             onUpdate {
-                it.copy(hiddenOptions = emptySet(), skipSeconds = Defaults.skipSeconds, controlsSeconds = Defaults.controlsSeconds)
+                it.copy(
+                    hiddenOptions = emptySet(),
+                    skipSeconds = Defaults.skipSeconds,
+                    controlsSeconds = Defaults.controlsSeconds,
+                    picture = Defaults.picture,
+                )
             }
         }
     }) {
@@ -125,6 +131,8 @@ internal fun VideoControlsPage(
             SettingRow(R.drawable.ic_forward, "Skip length", secondsLabel(settings.skipSeconds), true, onClick = onSkip)
             HorizontalDivider()
             SettingRow(R.drawable.ic_timer, "Hide controls", secondsLabel(settings.controlsSeconds), true, onClick = onHide)
+            HorizontalDivider()
+            SettingRow(R.drawable.ic_tv, "Picture", settings.picture.label, true, onClick = onPicture)
         }
     }
 }

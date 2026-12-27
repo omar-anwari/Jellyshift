@@ -3,7 +3,6 @@ package com.omaranwari.jellyshift.playback
 import com.omaranwari.jellyshift.core.AppError
 import com.omaranwari.jellyshift.core.msToTicks
 import com.omaranwari.jellyshift.host.HostAccess
-import com.omaranwari.jellyshift.host.UnsupportedHostAccessMonitor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -81,9 +80,9 @@ class PlaybackCoordinatorTest {
     }
 
     @Test
-    fun `the production host never permits playback`() = test {
+    fun `nothing plays while the car hasn't answered`() = test {
         val coordinator = PlaybackCoordinator(
-            UnsupportedHostAccessMonitor(), gateway, { _, listener -> FakeEngine(listener).also(engines::add) }, checkpoints,
+            FakeHost(HostAccess.Unknown("no answer")), gateway, { _, listener -> FakeEngine(listener).also(engines::add) }, checkpoints,
             { null }, { null }, {}, backgroundScope, backgroundScope,
         )
         coordinator.onActivityActiveChanged(true)

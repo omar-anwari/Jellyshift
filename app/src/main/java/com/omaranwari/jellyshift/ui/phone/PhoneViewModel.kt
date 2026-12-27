@@ -9,6 +9,8 @@ import com.omaranwari.jellyshift.auth.SessionManager
 import com.omaranwari.jellyshift.core.ServerUrl
 import com.omaranwari.jellyshift.core.Settings
 import com.omaranwari.jellyshift.core.SettingsStore
+import com.omaranwari.jellyshift.core.UpdateChannel
+import com.omaranwari.jellyshift.core.UpdateStatus
 import com.omaranwari.jellyshift.core.asAppError
 import com.omaranwari.jellyshift.core.catching
 import kotlinx.coroutines.Job
@@ -17,6 +19,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -43,6 +46,7 @@ class PhoneViewModel(
     private val sessions: SessionManager,
     private val gateway: AuthGateway,
     private val settingsStore: SettingsStore,
+    private val findUpdate: suspend (UpdateChannel) -> UpdateStatus,
 ) : ViewModel() {
     val session = sessions.state
 
@@ -51,6 +55,10 @@ class PhoneViewModel(
 
     private val _connection = MutableStateFlow<ConnectionTest>(ConnectionTest.Idle)
     val connection: StateFlow<ConnectionTest> = _connection.asStateFlow()
+
+    private val _update = MutableStateFlow<UpdateStatus>(UpdateStatus.Idle)
+    val update: StateFlow<UpdateStatus> = _update.asStateFlow()
+    private var updateCheck: Job? = null
 
     val settings: StateFlow<Settings> =
         settingsStore.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
@@ -133,6 +141,25 @@ class PhoneViewModel(
                 onSuccess = { ConnectionTest.Passed(it.name, it.version) },
                 onFailure = { ConnectionTest.Failed(it.asAppError.userMessage) },
             )
+        }
+    }
+
+    /** Once each time the app starts, after that they can tap it */
+    fun checkForUpdateOnce() {
+        if (_update.value == UpdateStatus.Idle) checkForUpdate()
+    }
+
+    fun checkForUpdate() = lookForUpdate {}
+
+    fun setUpdateChannel(channel: UpdateChannel) = lookForUpdate { settingsStore.update { it.copy(updateChannel = channel) } }
+
+    private fun lookForUpdate(before: suspend () -> Unit) {
+        // An answer for the other channel can't come in late and replace the new one
+        updateCheck?.cancel()
+        _update.value = UpdateStatus.Checking
+        updateCheck = viewModelScope.launch {
+            before()
+            _update.value = findUpdate(settingsStore.settings.first().updateChannel)
         }
     }
 

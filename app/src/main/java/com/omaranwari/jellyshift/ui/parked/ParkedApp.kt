@@ -30,6 +30,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,20 +60,32 @@ import com.omaranwari.jellyshift.ui.theme.ParkedTheme
 fun ParkedApp(
     viewModel: ParkedViewModel,
     host: HostAccessMonitor,
+    /** The phone hasn't let us reach the server, and the car can't show the dialog that asks for it */
+    permissionMissing: Boolean = false,
     video: @Composable (Modifier) -> Unit = { VideoSurface(viewModel.playback, it) },
 ) {
     val access = rememberHostAccess(host)
     val session by viewModel.session.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    var continueAnyway by rememberSaveable { mutableStateOf(false) }
     ParkedTheme(settings.accent, settings.textSize) {
-        CompositionLocalProvider(LocalCoverLabels provides settings.coverLabels) {
+        CompositionLocalProvider(LocalCoverLabels provides settings.coverLabels, LocalPicture provides settings.picture) {
             Surface(Modifier.fillMaxSize()) {
                 when {
                     access != HostAccess.Parked -> Message(
-                        if (access is HostAccess.Unknown) "Jellyshift can't confirm that you're parked." else "Jellyshift is only available while you're parked.",
+                        when (access) {
+                            is HostAccess.Unknown -> "Jellyshift can't confirm that you're parked."
+                            HostAccess.Disconnected -> "Park, then open Jellyshift from Android Auto on your car's display."
+                            else -> "Jellyshift is only available while you're parked."
+                        },
                     )
                     session is SessionState.Loading -> LoadingBox()
                     session !is SessionState.SignedIn -> Message("Open Jellyshift on your phone to sign in.")
+                    permissionMissing && !continueAnyway -> Message(
+                        "Jellyshift needs permission to reach your server at home. When it's safe to look at your phone, open Jellyshift there and allow it.",
+                        actionLabel = "Continue anyway",
+                        onAction = { continueAnyway = true },
+                    )
                     else -> Content(viewModel, video)
                 }
             }

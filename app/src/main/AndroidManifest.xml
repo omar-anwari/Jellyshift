@@ -4,17 +4,21 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- Android 17 blocks servers on the home network without this one -->
+    <uses-permission android:name="android.permission.ACCESS_LOCAL_NETWORK" />
+
     <!--
-        There's no CAR_LAUNCHER activity, automotive_app_desc.xml or game category here on purpose,
-        projected video isn't open to this app yet, see docs/android-auto.md
+        Android Auto only opens games as parked apps for now, so the category is what gets us on the car screen.
+        It has to go back to "video" once Google opens that, see docs/android-auto.md
     -->
     <application
         android:name=".JellyshiftApp"
         android:allowBackup="false"
-        android:appCategory="video"
+        android:appCategory="game"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.Jellyshift"
         android:usesCleartextTraffic="false">
@@ -26,6 +30,21 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Runs on the car's display. Its own task, so opening it never pulls the phone's screen over there -->
+        <activity
+            android:name=".CarScreenActivity"
+            android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|density|uiMode|keyboard|keyboardHidden|navigation"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:taskAffinity="com.omaranwari.jellyshift.car"
+            android:theme="@style/Theme.Jellyshift.Car">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.CAR_LAUNCHER" />
             </intent-filter>
         </activity>
     </application>

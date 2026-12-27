@@ -7,13 +7,22 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.view.KeyEvent
+import android.view.SurfaceView
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import androidx.core.view.allViews
 import androidx.lifecycle.Lifecycle
 import androidx.media3.common.C
+import androidx.media3.ui.PlayerView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.omaranwari.jellyshift.auth.KeystoreCipher
@@ -31,6 +40,10 @@ import com.omaranwari.jellyshift.playback.directStream
 import com.omaranwari.jellyshift.playback.episode
 import com.omaranwari.jellyshift.ui.parked.ParkedLifecycle
 import com.omaranwari.jellyshift.ui.parked.VideoSurface
+import java.io.ByteArrayOutputStream
+import java.security.GeneralSecurityException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import mockwebserver3.Dispatcher
@@ -52,10 +65,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.io.ByteArrayOutputStream
-import java.security.GeneralSecurityException
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.TimeUnit
 
 /** The real player, decoders, video surface and Keystore, with a local HTTPS file server and a simulated car */
 @RunWith(AndroidJUnit4::class)
@@ -71,6 +80,8 @@ class OnDeviceTest {
 
     private val certificate = HeldCertificate.Builder().addSubjectAlternativeName("localhost").build()
     private val server = MockWebServer()
+
+    private var shape by mutableStateOf<Modifier>(Modifier.fillMaxSize())
 
     /** While it's closed the server takes requests but doesn't answer */
     private var gate = CountDownLatch(0)
@@ -115,7 +126,7 @@ class OnDeviceTest {
             )
             compose.activity.lifecycle.addObserver(ParkedLifecycle(playback))
         }
-        compose.setContent { VideoSurface(playback, Modifier.fillMaxSize()) }
+        compose.setContent { VideoSurface(playback, shape) }
     }
 
     @After
@@ -169,6 +180,25 @@ class OnDeviceTest {
             assertEquals(1, selected.count { it.type == C.TRACK_TYPE_VIDEO })
         }
         waitFor("the start report") { gateway.log.any { it.startsWith("start:session1@") } }
+    }
+
+    @Test
+    fun keepsTheVideosShapeOnWideAndTallScreens() {
+        play(0)
+        waitUntilPlaying()
+        for ((width, height) in listOf(400 to 100, 150 to 400)) {
+            shape = Modifier.requiredSize(width.dp, height.dp)
+            compose.waitForIdle()
+            compose.runOnIdle {
+                val video = players.last().player.videoSize
+                val surface = compose.activity.window.decorView.allViews.first { it is SurfaceView }
+                val screen = generateSequence(surface.parent as View) { it.parent as? View }.first { it is PlayerView }
+                assertTrue("the video's size is known", video.width > 0 && video.height > 0)
+                val wanted = video.width * video.pixelWidthHeightRatio / video.height
+                assertEquals("on $width x $height", wanted, surface.width.toFloat() / surface.height, wanted * 0.03f)
+                assertTrue("as big as it fits", surface.width == screen.width || surface.height == screen.height)
+            }
+        }
     }
 
     @Test

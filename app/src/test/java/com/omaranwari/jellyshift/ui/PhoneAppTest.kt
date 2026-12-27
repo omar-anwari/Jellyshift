@@ -4,9 +4,11 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -21,6 +23,9 @@ import com.omaranwari.jellyshift.core.HomeRow
 import com.omaranwari.jellyshift.core.PlayerOption
 import com.omaranwari.jellyshift.core.ServerUrl
 import com.omaranwari.jellyshift.core.Settings
+import com.omaranwari.jellyshift.core.UpdateChannel
+import com.omaranwari.jellyshift.core.UpdateStatus
+import com.omaranwari.jellyshift.core.Version
 import com.omaranwari.jellyshift.ui.phone.PhoneApp
 import java.util.UUID
 import org.junit.Assert.assertEquals
@@ -125,6 +130,41 @@ class PhoneAppTest {
         open("Back to defaults")
         waitFor { it.hiddenOptions.isEmpty() && it.skipSeconds == 10 }
         assertEquals("the rows are a separate page", HomeRow.NEXT_UP, viewModel.settings.value.rowOrder.first())
+    }
+
+    @Test
+    fun `settings offer to allow the home network`() {
+        val asked = mutableListOf<String>()
+        val session = Session(ServerUrl.parseOrNull("https://nas")!!, "server", "Test server", UUID(0, 1), "tester", "token")
+        val viewModel = signInViewModel(gateway, folder.root, session)
+        compose.setContent { PhoneApp(viewModel, onAllowNetwork = { asked += "settings" }) }
+        compose.onNodeWithText("Allow").performScrollTo().performClick()
+        assertEquals(listOf("settings"), asked)
+    }
+
+    @Test
+    fun `shows the version and looks for new ones on the channel they picked`() {
+        val asked = mutableListOf<UpdateChannel>()
+        val session = Session(ServerUrl.parseOrNull("https://host")!!, "server", "Test server", UUID(0, 1), "tester", "token")
+        val viewModel = signInViewModel(gateway, folder.root, session) { channel ->
+            asked += channel
+            if (channel == UpdateChannel.PRERELEASE) UpdateStatus.Available(Version(0, 2, 0), true) else UpdateStatus.NothingYet
+        }
+        compose.setContent { PhoneApp(viewModel) }
+        fun waitFor(text: String) = compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty()
+        }
+        waitFor("Get version 0.2.0")
+        compose.onNodeWithText("Jellyshift v0.1.0", substring = true).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText("Get version 0.2.0").performScrollTo().performClick()
+        assertEquals("https://github.com/omar-anwari/Jellyshift/releases/tag/v0.2.0", shadowOf(compose.activity).nextStartedActivity.dataString)
+        compose.onNodeWithText("Versions to check for").performScrollTo().performClick()
+        compose.onNodeWithText("Releases only").performClick()
+        compose.onNodeWithText("Save").performScrollTo().performClick()
+        waitFor("No full releases yet")
+        compose.onNodeWithText("Get version 0.2.0").assertDoesNotExist()
+        assertEquals(listOf(UpdateChannel.PRERELEASE, UpdateChannel.RELEASE), asked)
     }
 
     /** What's drawn in the field, so dots and not the real text */
