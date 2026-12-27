@@ -1,0 +1,45 @@
+{
+ "Items": [
+  {
+   "Name": "Test Anime S01E01",
+   "ServerId": "server-1",
+   "Id": "5ef80fd15d545863170e0948a61fc07f",
+   "HasSubtitles": true,
+   "Container": "mkv",
+   "ChannelId": null,
+   "RunTimeTicks": 3600230000,
+   "IndexNumber": 1,
+   "ParentIndexNumber": 1,
+   "IsFolder": false,
+   "Type": "Episode",
+   "UserData": {
+    "PlayedPercentage": 26.92327990156185,
+    "PlaybackPositionTicks": 969300000,
+    "PlayCount": 1,
+    "IsFavorite": false,
+    "LastPlayedDate": "2026-12-27T14:34:39.0921983Z",
+    "Played": false,
+    "Key": "5ef80fd1-5d54-5863-170e-0948a61fc07f",
+    "ItemId": "5ef80fd15d545863170e0948a61fc07f"
+   },
+   "SeriesName": "Test Anime",
+   "SeriesId": "e7cebca959c5a76bcab412fb65fae47a",
+   "SeasonId": "f48e2cbb28afe540b40df98804e44e92",
+   "SeasonName": "Season 1",
+   "VideoType": "VideoFile",
+   "ImageTags": {
+    "Primary": "b0980045becb1baf35bb42de3fb37713"
+   },
+   "BackdropImageTags": [],
+   "ImageBlurHashes": {
+    "Primary": {
+     "b0980045becb1baf35bb42de3fb37713": "W~L4?2;?osz6d|]~xvnzbEnUWCodj[ayWqWqaybFxuoHayaPaisl"
+    }
+   },
+   "LocationType": "FileSystem",
+   "MediaType": "Video"
+  }
+ ],
+ "TotalRecordCount": 1,
+ "StartIndex": 0
+}

@@ -1,0 +1,156 @@
+package com.omaranwari.jellyshift.ui.phone
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.omaranwari.jellyshift.auth.AuthGateway
+import com.omaranwari.jellyshift.auth.ServerInfo
+import com.omaranwari.jellyshift.auth.Session
+import com.omaranwari.jellyshift.auth.SessionManager
+import com.omaranwari.jellyshift.core.ServerUrl
+import com.omaranwari.jellyshift.core.Settings
+import com.omaranwari.jellyshift.core.SettingsStore
+import com.omaranwari.jellyshift.core.asAppError
+import com.omaranwari.jellyshift.core.catching
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+data class SignInState(
+    val server: ServerInfo? = null,
+    val busy: Boolean = false,
+    val error: String? = null,
+    val quickConnectCode: String? = null,
+)
+
+sealed interface ConnectionTest {
+    data object Idle : ConnectionTest
+    data object Running : ConnectionTest
+    data class Passed(val serverName: String, val version: String) : ConnectionTest
+    data class Failed(val message: String) : ConnectionTest
+}
+
+class PhoneViewModel(
+    private val sessions: SessionManager,
+    private val gateway: AuthGateway,
+    private val settingsStore: SettingsStore,
+) : ViewModel() {
+    val session = sessions.state
+
+    private val _signIn = MutableStateFlow(SignInState())
+    val signIn: StateFlow<SignInState> = _signIn.asStateFlow()
+
+    private val _connection = MutableStateFlow<ConnectionTest>(ConnectionTest.Idle)
+    val connection: StateFlow<ConnectionTest> = _connection.asStateFlow()
+
+    val settings: StateFlow<Settings> =
+        settingsStore.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Settings())
+
+    private var quickConnect: Job? = null
+
+    fun checkServer(address: String) {
+        when (val parsed = ServerUrl.parse(address)) {
+            is ServerUrl.ParseResult.Invalid -> _signIn.value = SignInState(error = parsed.message)
+            is ServerUrl.ParseResult.Valid -> attempt {
+                val server = gateway.probe(parsed.serverUrl)
+                _signIn.update { it.copy(server = server) }
+            }
+        }
+    }
+
+    fun changeServer() {
+        quickConnect?.cancel()
+        _signIn.value = SignInState()
+    }
+
+    /** The password goes straight to the server and isn't kept */
+    fun signIn(username: String, password: String) {
+        val server = _signIn.value.server ?: return
+        quickConnect?.cancel()
+        attempt { finish(gateway.signIn(server, username.trim(), password)) }
+    }
+
+    fun startQuickConnect() {
+        val server = _signIn.value.server ?: return
+        quickConnect?.cancel()
+        quickConnect = viewModelScope.launch {
+            _signIn.update { it.copy(error = null, quickConnectCode = null) }
+            catching {
+                val request = gateway.startQuickConnect(server)
+                _signIn.update { it.copy(quickConnectCode = request.code) }
+                repeat(QUICK_CONNECT_POLLS) {
+                    delay(QUICK_CONNECT_INTERVAL_MS)
+                    gateway.finishQuickConnect(server, request)?.let { return@catching it }
+                }
+                null
+            }.fold(
+                onSuccess = { session ->
+                    if (session != null) finish(session) else quickConnectFailed("That code has expired. Try again.")
+                },
+                onFailure = { quickConnectFailed(it.asAppError.userMessage) },
+            )
+        }
+    }
+
+    fun cancelQuickConnect() {
+        quickConnect?.cancel()
+        _signIn.update { it.copy(quickConnectCode = null) }
+    }
+
+    private fun quickConnectFailed(message: String) =
+        _signIn.update { it.copy(quickConnectCode = null, error = message) }
+
+    fun testConnection() {
+        if (_connection.value == ConnectionTest.Running) return
+        viewModelScope.launch {
+            _connection.value = ConnectionTest.Running
+            _connection.value = catching {
+                sessions.withSession { session ->
+                    val server = gateway.probe(session.serverUrl)
+                    gateway.verify(session)
+                    server
+                }
+            }.fold(
+                onSuccess = { ConnectionTest.Passed(it.name, it.version) },
+                onFailure = { ConnectionTest.Failed(it.asAppError.userMessage) },
+            )
+        }
+    }
+
+    fun signOut() {
+        viewModelScope.launch {
+            sessions.signOut()
+            _signIn.value = SignInState()
+            _connection.value = ConnectionTest.Idle
+        }
+    }
+
+    fun updateSettings(transform: (Settings) -> Settings) {
+        viewModelScope.launch { settingsStore.update(transform) }
+    }
+
+    private suspend fun finish(session: Session) {
+        sessions.signIn(session)
+        _signIn.value = SignInState()
+        _connection.value = ConnectionTest.Idle
+    }
+
+    private fun attempt(block: suspend () -> Unit) {
+        if (_signIn.value.busy) return
+        viewModelScope.launch {
+            _signIn.update { it.copy(busy = true, error = null) }
+            val error = catching { block() }.exceptionOrNull()?.asAppError?.userMessage
+            _signIn.update { it.copy(busy = false, error = error) }
+        }
+    }
+
+    private companion object {
+        const val QUICK_CONNECT_INTERVAL_MS = 3_000L
+        const val QUICK_CONNECT_POLLS = 100
+    }
+}
