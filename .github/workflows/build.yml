@@ -2,6 +2,8 @@ name: Build and test
 
 on:
   push:
+    # Tags have their own workflow
+    branches: ["**"]
   pull_request:
   workflow_dispatch:
 

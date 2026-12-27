@@ -1,0 +1,95 @@
+name: Release
+
+# Push a tag like v0.2.0 to make one
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+
+permissions:
+  contents: read
+
+jobs:
+  # Runs everything that comes from outside, so it never gets to see the signing key
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check that the signing key is set up
+        env:
+          READY: ${{ secrets.SIGNING_KEY != '' && secrets.SIGNING_PASSWORD != '' }}
+        run: |
+          if [ "$READY" != true ]; then
+            echo "::error::Add the SIGNING_KEY and SIGNING_PASSWORD secrets first"
+            exit 1
+          fi
+
+      # Pinned to exact commits so nobody can swap them out later
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Build, test and lint
+        run: >
+          bash ./gradlew assembleDebug assembleRelease testDebugUnitTest lintDebug
+          compileDebugAndroidTestKotlin "-PreleaseVersion=${GITHUB_REF_NAME#v}" --continue --console=plain
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 1
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      # All of the history, for the list of changes
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: unsigned
+
+      - name: Sign the APK
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          key="$RUNNER_TEMP/release.jks"
+          trap 'rm -f "$key"' EXIT
+          base64 --decode <<< "$SIGNING_KEY" > "$key"
+          apksigner="$(printf '%s\n' "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$apksigner" sign --ks "$key" --ks-key-alias jellyshift --ks-pass env:SIGNING_PASSWORD \
+            --out "Jellyshift-$GITHUB_REF_NAME.apk" app-release-unsigned.apk
+          "$apksigner" verify --print-certs "Jellyshift-$GITHUB_REF_NAME.apk"
+
+      - name: Write the notes
+        run: |
+          previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_REF_NAME^" 2>/dev/null || true)"
+          {
+            echo "> [!NOTE]"
+            echo "> Video doesn't play in the car yet, Google hasn't opened Android Auto video to apps like this one."
+            echo "> For now you can sign in and set up the car screen. Needs Android 15 or newer."
+            echo
+            echo "## Changes"
+            echo
+            git log --reverse --format='### %s%n%n%b' "${previous:+$previous..}$GITHUB_REF_NAME"
+          } > notes.md
+
+      - name: Make the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" "Jellyshift-$GITHUB_REF_NAME.apk" --repo "$GITHUB_REPOSITORY"
+          --title "Jellyshift ${GITHUB_REF_NAME#v}" --notes-file notes.md --prerelease --verify-tag

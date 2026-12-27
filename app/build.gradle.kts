@@ -3,6 +3,13 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// The release workflow sets this from the tag. The code has to go up with every version or Android won't update
+val releaseVersion = providers.gradleProperty("releaseVersion").getOrElse("0.1.0")
+val releaseCode = releaseVersion.split(".").map { it.toIntOrNull() ?: -1 }.let { parts ->
+    require(parts.size == 3 && parts.all { it in 0..99 }) { "The version has to look like 0.2.0, with every number under 100" }
+    parts.fold(0) { code, part -> code * 100 + part }
+}
+
 android {
     namespace = "com.omaranwari.jellyshift"
     compileSdk {
@@ -14,8 +21,8 @@ android {
         // Android Auto only runs parked apps on Android 15 and up
         minSdk = 35
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = releaseCode
+        versionName = releaseVersion
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
